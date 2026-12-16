@@ -15,6 +15,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CVE-2026-119375 (RUSTSEC-2026-0459), and `sage-plus-tdf` 0.2.0 to 0.2.4, which
   takes `ruzstd` 0.9.1 (RUSTSEC-2026-0344, a decompression bomb). `cargo audit`
   reports no vulnerabilities again.
+- `serde_json` 1.0.151 to 1.0.157 in `Cargo.lock`, which clears three
+  advisories published after the work above (RUSTSEC-2026-0649, -0650 and
+  -0659). The manifest requirement is unchanged.
 - Output carries the same data as v0.6.0 but is not byte-identical to it. The
   bundled zstd went from 1.5.6 to 1.6.0 and re-encodes a minority of frame
   records to a different length, which shifts the `Frames.TimsId` byte offset of
