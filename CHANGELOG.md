@@ -25,6 +25,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   what the Bruker SDK and every timsrust consumer do, sees the same frames.
 
 ### Changed
+- New dependency `same-file` 1.0.6, on Windows and other non-Unix targets only,
+  for the file identity check below. Unix reads device and inode from `stat`.
 - rusqlite 0.41 no longer converts `usize` or `u64` to and from SQL, so three
   internal reads and four test fixtures bind `i64` instead, which is what these
   TDF columns hold. No public API or output change.
@@ -39,19 +41,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   against the destination and each of its existing ancestors, in both
   directions, before the run and again at the install. This also covers the CLI,
   `dnoise batch`, the GUI's Overwrite option and `--report` paths, which all
-  share the check.
+  share the check. On Unix the identity comes from `stat`, so the check needs no
+  read permission and never opens the path. An existing `--report` path is
+  refused before the check runs.
 - **`--force` replaced any existing directory and then deleted it**, so an
   output path pointing at an ordinary folder destroyed it. A destination is now
   replaceable only when it is empty or holds `analysis.tdf`, that is, when it is
-  a `.d` folder an earlier run could have written. The check runs again at the
-  install, because the run takes minutes.
+  a `.d` folder an earlier run could have written. A folder holding only
+  `.DS_Store`, `desktop.ini` or `Thumbs.db` counts as empty. The check runs again
+  at the install, because the run takes minutes, and `dnoise batch` runs it for
+  every job before the first one writes.
 - **`--dia-window` / `--dda-window` passed without `--denoise-msms` or
   `--all-frames` dropped out-of-window MS/MS points** while `--help`,
   `docs/reference.md` and the recorded `active_gates` all reported the gate
   inactive. Both gates only read MS/MS frames, so neither is built now unless
-  MS/MS frames are filtered, which is the documented behaviour. `--no-dia-window`
-  and `--no-dda-window` are unchanged, and MS1 output is unaffected. Default
-  runs, and the manuscript's v0.4.0 settings, never reached this path.
+  MS/MS frames are filtered, which is the documented behaviour. The rule is in
+  two places: `Config::resolve` (the CLI, `dnoise.toml`, `dnoise batch` and the
+  GUI) and `dnoise-core`'s `effective_stages`, which now clears
+  `Stages::dia_window` and `Stages::dda_window` unless `denoise_msms` is set or
+  `filter_all_frames` is true, so library callers get the same behaviour.
+  `--no-dia-window` and `--no-dda-window` are unchanged, and MS1 output is
+  unaffected. Default runs, and the manuscript's v0.4.0 settings, never reached
+  this path.
 
 ## [0.6.0] - 2026-10-11
 

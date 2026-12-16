@@ -63,13 +63,14 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                     dnoise::batch::preflight(&batch.jobs, force)?;
                 }
                 if let Some(path) = &report {
+                    // An existing report is refused before anything inspects it.
+                    if path.exists() {
+                        anyhow::bail!("report already exists: {}", path.display());
+                    }
                     dnoise::output::check_disjoint(&manifest, path)?;
                     for job in &batch.jobs {
                         dnoise::output::check_disjoint(&job.input, path)?;
                         dnoise::output::check_disjoint(&job.output, path)?;
-                    }
-                    if path.exists() {
-                        anyhow::bail!("report already exists: {}", path.display());
                     }
                 }
                 let mut results = Vec::new();

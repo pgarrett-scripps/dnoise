@@ -205,6 +205,41 @@ fn batch_paths_are_relative_to_manifest_and_collisions_write_nothing() {
     );
 }
 
+/// A batch refuses an unreplaceable destination in preflight, before any job
+/// writes, not when that job reaches its install.
+#[test]
+fn batch_force_refuses_an_ordinary_folder_before_any_job_writes() {
+    let root = tempfile::tempdir().unwrap();
+    common::fixture(root.path(), "input.d", true);
+    let notes = root.path().join("notes");
+    std::fs::create_dir(&notes).unwrap();
+    std::fs::write(notes.join("thesis.txt"), b"irreplaceable").unwrap();
+    let manifest = root.path().join("batch.json");
+    let jobs = serde_json::json!([
+        {"input":"input.d","output":"first.d"},
+        {"input":"input.d","output":"notes"},
+    ]);
+    std::fs::write(
+        &manifest,
+        serde_json::to_vec(&serde_json::json!({"schema_version":1,"jobs":jobs})).unwrap(),
+    )
+    .unwrap();
+    let result = cli()
+        .arg("batch")
+        .arg(&manifest)
+        .arg("--force")
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("holds no analysis.tdf"), "{stderr}");
+    assert!(!root.path().join("first.d").exists());
+    assert_eq!(
+        std::fs::read(notes.join("thesis.txt")).unwrap(),
+        b"irreplaceable"
+    );
+}
+
 #[test]
 fn report_cannot_overwrite_input_even_in_dry_run() {
     let root = tempfile::tempdir().unwrap();

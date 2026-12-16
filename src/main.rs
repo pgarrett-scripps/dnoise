@@ -688,12 +688,13 @@ fn main() -> Result<()> {
         pb.set_draw_target(ProgressDrawTarget::hidden());
     }
     if let Some(report) = &cli.report {
+        // An existing report is refused before anything inspects it.
+        if report.exists() {
+            anyhow::bail!("report already exists: {}", report.display());
+        }
         dnoise::output::check_disjoint(&cli.input, report)?;
         if !dry_run {
             dnoise::output::check_disjoint(&out_path, report)?;
-        }
-        if report.exists() {
-            anyhow::bail!("report already exists: {}", report.display());
         }
     }
     if dnoise::provenance::read(&cli.input)?.is_some() {

@@ -1,7 +1,6 @@
 //! Path checks and owned temporary output. Only completed runs replace files.
 
 use crate::{DnoiseError, Result};
-use same_file::Handle;
 use std::fs::{self, OpenOptions};
 use std::path::{Component, Path, PathBuf};
 use tempfile::{Builder, TempDir};
@@ -59,10 +58,29 @@ pub fn check_disjoint(input: &Path, output: &Path) -> Result<()> {
 }
 
 /// Identity of an existing file or directory, independent of the path used to
-/// reach it: device and inode on Unix, volume serial number and file index on
-/// Windows. `None` when the path does not exist.
-fn identity(path: &Path) -> Result<Option<Handle>> {
-    match Handle::from_path(path) {
+/// reach it. `None` when the path does not exist.
+///
+/// On Unix this is the device and inode from `stat`, which neither opens the
+/// path nor needs read permission on it: opening blocks forever on a FIFO, and
+/// fails on a directory that grants search but not read, which would let such
+/// a directory skip the check. Elsewhere it is the open handle's volume serial
+/// number and file index.
+#[cfg(unix)]
+fn identity(path: &Path) -> Result<Option<(u64, u64)>> {
+    use std::os::unix::fs::MetadataExt;
+    match fs::metadata(path) {
+        Ok(meta) => Ok(Some((meta.dev(), meta.ino()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        // `stat` is refused only when an ancestor denies search, and then no
+        // run can read or write the path either: that open reports the error.
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[cfg(not(unix))]
+fn identity(path: &Path) -> Result<Option<same_file::Handle>> {
+    match same_file::Handle::from_path(path) {
         Ok(handle) => Ok(Some(handle)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         // A path we may not open cannot be compared. Treat it as unknown rather
@@ -99,8 +117,23 @@ fn check_not_aliased(input: &Path, output: &Path) -> Result<()> {
 /// A destination may only be replaced when it is empty or is itself a `.d`
 /// folder. `--force` used to move any existing directory aside and then delete
 /// it, so an output path that pointed at an ordinary folder destroyed it.
+///
+/// A folder holding only the metadata files a desktop shell drops into any
+/// folder it shows (`.DS_Store`, `desktop.ini`, `Thumbs.db`) counts as empty, so
+/// a fresh output folder that was opened in Finder or Explorer stays usable.
 pub(crate) fn check_replaceable(destination: &Path) -> Result<()> {
-    if fs::read_dir(destination)?.next().is_none() || destination.join("analysis.tdf").is_file() {
+    let mut only_shell_metadata = true;
+    for entry in fs::read_dir(destination)? {
+        let name = entry?.file_name();
+        if !SHELL_METADATA
+            .iter()
+            .any(|junk| name.to_string_lossy().eq_ignore_ascii_case(junk))
+        {
+            only_shell_metadata = false;
+            break;
+        }
+    }
+    if only_shell_metadata || destination.join("analysis.tdf").is_file() {
         return Ok(());
     }
     Err(DnoiseError::InvalidInput(format!(
@@ -110,6 +143,10 @@ pub(crate) fn check_replaceable(destination: &Path) -> Result<()> {
         destination.display()
     )))
 }
+
+/// Files a desktop shell writes into folders on its own, which do not make a
+/// folder worth keeping.
+const SHELL_METADATA: [&str; 3] = [".DS_Store", "desktop.ini", "Thumbs.db"];
 
 pub(crate) struct OutputTransaction {
     staging: TempDir,
@@ -423,6 +460,69 @@ mod tests {
         assert_eq!(identity(&one).unwrap(), identity(&two).unwrap());
         assert_ne!(identity(&one).unwrap(), identity(&input).unwrap());
         assert!(identity(&root.path().join("missing")).unwrap().is_none());
+    }
+
+    /// Opening a path to learn its identity needs read permission, so an
+    /// unreadable alias used to come back unknown and skip the check.
+    #[cfg(unix)]
+    #[test]
+    fn rejects_an_alias_the_user_may_not_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let (root, _, _) = setup();
+        let one = root.path().join("one.json");
+        let two = root.path().join("two.json");
+        fs::write(&one, b"{}").unwrap();
+        fs::hard_link(&one, &two).unwrap();
+        fs::set_permissions(&one, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::File::open(&one).is_ok() {
+            // Running as root, where permissions do not apply.
+            return;
+        }
+        let result = check_disjoint(&one, &two);
+        fs::set_permissions(&one, fs::Permissions::from_mode(0o644)).unwrap();
+        let error = result.unwrap_err();
+        assert!(
+            error.to_string().contains("the same file on disk"),
+            "{error}"
+        );
+    }
+
+    /// Opening a FIFO for reading blocks until a writer appears, so an existing
+    /// FIFO at `--report` used to hang the run before its "already exists" error.
+    #[cfg(unix)]
+    #[test]
+    fn identity_of_a_fifo_does_not_block() {
+        let (root, input, _) = setup();
+        let fifo = root.path().join("report.fifo");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || send.send(check_disjoint(&input, &fifo).is_ok()));
+        let finished = receive.recv_timeout(std::time::Duration::from_secs(10));
+        assert_eq!(finished, Ok(true), "check_disjoint blocked on a FIFO");
+    }
+
+    /// Finder and Explorer drop metadata files into any folder they show, and a
+    /// fresh output folder holding only those is still an empty one.
+    #[test]
+    fn shell_metadata_alone_does_not_make_a_folder_unreplaceable() {
+        let (root, input, _) = setup();
+        let destination = root.path().join("fresh.d");
+        fs::create_dir(&destination).unwrap();
+        for junk in [".DS_Store", "desktop.ini", "thumbs.db"] {
+            fs::write(destination.join(junk), b"").unwrap();
+        }
+        assert!(check_replaceable(&destination).is_ok());
+        assert!(OutputTransaction::begin(&input, &destination, true, false).is_ok());
+        fs::write(destination.join("notes.txt"), b"keep").unwrap();
+        let error = check_replaceable(&destination).unwrap_err();
+        assert!(
+            error.to_string().contains("holds no analysis.tdf"),
+            "{error}"
+        );
     }
 
     /// Run against a real directory alias (the one on this machine is

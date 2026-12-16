@@ -164,6 +164,15 @@ pub fn effective_stages<'a>(
         effective.dda_window = None;
         effective.dia_per_window = false;
     }
+    // Both out-of-window gates act on MS/MS frames only, and MS/MS frames are
+    // filtered only with `denoise_msms` or `filter_all_frames` (a PRM/DIA
+    // neighbor radius requires one of them). Without either, a window would
+    // still drop out-of-window MS/MS points while the run records the gate as
+    // inactive, so it is cleared here, as `dnoise`'s config resolution does.
+    if effective.denoise_msms.is_none() && !effective.filter_all_frames {
+        effective.dia_window = None;
+        effective.dda_window = None;
+    }
     if acquisition == Acquisition::DiaPasef && stages.neighbors.dia_radius > 0 {
         effective.dia_per_window = true;
     }
@@ -668,9 +677,10 @@ impl<'a> Denoiser<'a> {
         };
 
         // Out-of-window gate: drop any MS/MS point whose scan falls outside every
-        // isolation window for this frame. Independent of the streak filter, so it
-        // also trims mobility-edge noise when no MS/MS filtering runs. (Per-window
-        // filtering already excludes these points, making this a no-op there.)
+        // isolation window for this frame. It runs only alongside MS/MS
+        // filtering (`effective_stages` clears both windows otherwise), on top of
+        // the streak filter's mask. (Per-window filtering already excludes these
+        // points, making this a no-op there.)
         if !crop_only {
             if let (Some(dp), Some(iv)) = (dia_window, dia_iv) {
                 let mask = in_window_mask(&to_filter.scan, iv, dp.scan_pad);
@@ -948,6 +958,43 @@ mod tests {
             d.denoise_msms(0, &lone_point()).unwrap().survivors,
             vec![(5, 5, 7)]
         );
+    }
+
+    /// The out-of-window gates act on MS/MS frames only, so without MS/MS
+    /// filtering they are cleared and MS/MS points pass through untouched. A
+    /// library caller that set a window on its own used to lose out-of-window
+    /// points while the run recorded the gate as inactive.
+    #[test]
+    fn window_gates_need_msms_filtering() {
+        use crate::params::{DdaWindowParams, DiaWindowParams};
+        use std::collections::HashMap;
+        let p = FilterParams::default();
+        let (dia, dda) = (DiaWindowParams::default(), DdaWindowParams::default());
+        let s = Stages {
+            dia_window: Some(&dia),
+            dda_window: Some(&dda),
+            ..Stages::default()
+        };
+        // The lone point sits at scan 5, outside the only window, 100..=200.
+        let windows = || DiaWindows::from_frame_intervals(HashMap::from([(1, vec![(100, 200)])]));
+        for (acquisition, ms_ms_type) in [(Acquisition::DiaPasef, 9), (Acquisition::DdaPasef, 8)] {
+            let mut d = Denoiser::new(&p, &s, acquisition, meta(ms_ms_type), false).unwrap();
+            assert!(d.stages().dia_window.is_none() && d.stages().dda_window.is_none());
+            d.set_dia_windows(Some(windows()));
+            d.set_dda_windows(Some(windows()));
+            assert_eq!(
+                d.denoise_msms(0, &lone_point()).unwrap().survivors,
+                vec![(5, 5, 7)],
+                "{acquisition}"
+            );
+        }
+        // With MS/MS filtering on, the windows are kept.
+        let all = Stages {
+            filter_all_frames: true,
+            ..s
+        };
+        let d = Denoiser::new(&p, &all, Acquisition::DiaPasef, meta(9), false).unwrap();
+        assert!(d.stages().dia_window.is_some() && d.stages().dda_window.is_some());
     }
 
     #[test]
