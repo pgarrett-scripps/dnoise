@@ -1,0 +1,17 @@
+dia5_A4	/home/patrick-garrett/Data/dnoise/data/dia_5min/raw/LFQ_Ultra2_diaPASEF_5min_50ng_Condition_A_REP4.d	/home/patrick-garrett/Data/dnoise/results/dia_5min/original/report.parquet
+dia5_B2	/home/patrick-garrett/Data/dnoise/data/dia_5min/raw/LFQ_Ultra2_diaPASEF_5min_50ng_Condition_B_REP2.d	/home/patrick-garrett/Data/dnoise/results/dia_5min/original/report.parquet
+dia5_C5	/home/patrick-garrett/Data/dnoise/data/dia_5min/raw/LFQ_Ultra2_diaPASEF_5min_50ng_Condition_C_REP5.d	/home/patrick-garrett/Data/dnoise/results/dia_5min/original/report.parquet
+dia15_A5	/home/patrick-garrett/Data/dnoise/data/dia_15min/raw/LFQ_Ultra2_diaPASEF_15min_50ng_Condition_A_REP5.d	/home/patrick-garrett/Data/dnoise/results/dia_15min/original/report.parquet
+dia15_B1	/home/patrick-garrett/Data/dnoise/data/dia_15min/raw/LFQ_Ultra2_diaPASEF_15min_50ng_Condition_B_REP1.d	/home/patrick-garrett/Data/dnoise/results/dia_15min/original/report.parquet
+dia15_C2	/home/patrick-garrett/Data/dnoise/data/dia_15min/raw/LFQ_Ultra2_diaPASEF_15min_50ng_Condition_C_REP2.d	/home/patrick-garrett/Data/dnoise/results/dia_15min/original/report.parquet
+ultra2_hye_15min	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/LFQ_Ultra2_PASEF_15min_50ng_Condition_A_REP1.d	dda
+pro_k562	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/CAD20211212chenc_WOSP00101_DDA_60min_K562_rep1_1_Slot1-13_1_3167.d	dda
+pro2_hela_coli_1to1	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/250107_Hela_coli_1_1_DDA_a_Slot1-51_1_9376.d	dda
+pro2_hela_coli_10to1	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/250107_Hela_coli_10_1_DDA_a_Slot1-46_1_9372.d	dda
+pro2_hela_y16	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/210903_EV1106_30SPD_DDA_HeLa+Yeast_50ng+15p625ng_1_S1-C1_1_587.d	dda
+pro2_hela_y19	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/210903_EV1106_30SPD_DDA_HeLa+Yeast_50ng+18p75ng_1_S1-D1_1_593.d	dda
+ht_hela_50ng	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/AD_MS_036_AV1_S3-H1_1_6077.d	dda
+ht_plasma_50min	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/DDA_50min_200ng_QCPlasma_Slot1-36_1_4366.d	dda
+scp_tcell_5	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/TCell_5C_22B_I50_L25_Slot1-37_1_2722.d	dda
+scp_tcell_40	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/TCell_40C_23H_I50_L25_Slot1-41_1_2726.d	dda
+scp_hela_10ng	/home/patrick-garrett/Repos/d_noise-paper/paper/analysis/data/platforms/raw/HeLa_Con1_10ng_R2_I50_L25_Slot1-52_1_3171.d	dda
