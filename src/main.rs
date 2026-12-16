@@ -262,6 +262,13 @@ struct Cli {
     #[arg(long, hide = true)]
     ms1_polygon_overlap_reach: Option<f64>,
 
+    /// Experimental, off by default: MS1 isotope rescue. Also keep points that
+    /// survive a looser streak setting (length 3, gap 4) and have an isotope
+    /// partner at m/z +-1.00336/z (z 2-3) within 2 scans and 2 TOF indices.
+    /// The loose setting and charges are config-file keys (iso_rescue_*).
+    #[arg(long)]
+    iso_rescue: bool,
+
     /// Convert mobility scans to 1/K0 with timsrust's straight line between the
     /// acquisition-range bounds (dnoise before 0.4.0) instead of the run's
     /// TimsCalibration, for the MS1 gates and the mobility crop.
@@ -558,6 +565,9 @@ fn main() -> Result<()> {
     }
     if let Some(value) = cli.ms1_polygon_overlap_reach {
         cfg.ms1_polygon_overlap_reach = Some(value);
+    }
+    if cli.iso_rescue {
+        cfg.iso_rescue = Some(true);
     }
     if cli.linear_mobility {
         cfg.mobility_scale = Some(dnoise::MobilityScale::Linear);

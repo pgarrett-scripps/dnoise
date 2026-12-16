@@ -101,6 +101,16 @@ pub fn validate(params: &FilterParams, stages: &Stages) -> Result<()> {
             "max_internal_gap and num_iterations must be below 2^32",
         ));
     }
+    if stages.iso_rescue.is_some_and(|rp| {
+        rp.min_charge == 0
+            || rp.min_charge > rp.max_charge
+            || rp.min_feature_length == 0
+            || rp.max_internal_gap >= u32::MAX as usize
+    }) {
+        return Err(invalid(
+            "iso_rescue needs 1 <= min_charge <= max_charge, a positive length and a gap below 2^32",
+        ));
+    }
     if stages.watershed.is_some() && stages.box_centroid.is_some() {
         return Err(invalid("choose only one centroider"));
     }
@@ -244,6 +254,7 @@ pub struct Denoiser<'a> {
     polygon: Option<PolygonGate>,
     crop: Option<CropGate>,
     neighbors: Option<NeighborIndex>,
+    iso_rescue_mz: Option<crate::convert::Tof2MzConverter>,
 }
 
 impl<'a> Denoiser<'a> {
@@ -277,6 +288,7 @@ impl<'a> Denoiser<'a> {
             dia_ms1: None,
             polygon: None,
             crop: None,
+            iso_rescue_mz: None,
             neighbors: None,
         })
     }
@@ -354,6 +366,13 @@ impl<'a> Denoiser<'a> {
     /// the gate does not run for this acquisition ([`effective_stages`]).
     pub fn set_dia_ms1_gate(&mut self, gate: Option<DiaMs1Gate>) {
         self.dia_ms1 = gate.filter(|_| self.stages.dia_ms1.is_some() && !self.crop_only);
+    }
+
+    /// The TOF -> m/z map the experimental isotope rescue needs
+    /// ([`crate::iso_rescue`]). Ignored in crop-only mode and when
+    /// [`Stages::iso_rescue`] is `None`; without it the rescue does not run.
+    pub fn set_iso_rescue_mz(&mut self, tof2mz: Option<crate::convert::Tof2MzConverter>) {
+        self.iso_rescue_mz = tof2mz.filter(|_| self.stages.iso_rescue.is_some() && !self.crop_only);
     }
 
     /// The MS1 selection-polygon gate. Ignored in crop-only mode and when the
@@ -825,7 +844,7 @@ impl<'a> Denoiser<'a> {
                     tof: idx.iter().map(|&k| frame.tof[k]).collect(),
                     intensity: idx.iter().map(|&k| frame.intensity[k]).collect(),
                 };
-                let mut sub_keep = filter_iterated(&sub, params);
+                let mut sub_keep = self.streak_keep(&sub);
                 self.apply_ms1_gates(&sub, &mut sub_keep);
                 let escaped = sub_keep
                     .iter()
@@ -843,12 +862,23 @@ impl<'a> Denoiser<'a> {
                 }
             }
         }
-        let mut keep = filter_iterated(frame, params);
+        let mut keep = self.streak_keep(frame);
         self.apply_ms1_gates(frame, &mut keep);
         if let Some(hp) = self.stages.halo {
             apply_halo(frame, hp, &mut keep);
         }
         keep
+    }
+
+    /// The MS1 streak filter, widened by the isotope rescue when it is on.
+    fn streak_keep(&self, frame: &FlatFrame) -> Vec<bool> {
+        let strict = filter_iterated(frame, &self.params);
+        match (self.stages.iso_rescue, &self.iso_rescue_mz) {
+            (Some(rp), Some(tof2mz)) => {
+                crate::iso_rescue::rescue_mask(frame, &strict, &self.params, rp, tof2mz)
+            }
+            _ => strict,
+        }
     }
 
     /// AND the MS1 acquisition gates into `keep`: the diaPASEF window gate, then

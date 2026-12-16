@@ -514,6 +514,10 @@ fn run<F: FnMut(Progress)>(
     denoiser.set_dda_windows(dda_windows);
     denoiser.set_dia_ms1_gate(dia_ms1_gate);
     denoiser.set_polygon_gate(polygon_gate);
+    if stages.iso_rescue.is_some() {
+        let md = MetadataReader::new(&in_tdf).map_err(|e| DnoiseError::Metadata(e.to_string()))?;
+        denoiser.set_iso_rescue_mz(Some(md.mz_converter));
+    }
     denoiser.set_crop_gate(crop_gate);
     denoiser.set_rt_crop(crop);
     let denoiser = denoiser;
@@ -1062,6 +1066,9 @@ impl<'a> RunContext<'a> {
         denoiser.set_polygon_gate(polygon_gate);
 
         let md = MetadataReader::new(&in_tdf).map_err(|e| DnoiseError::Metadata(e.to_string()))?;
+        if stages.iso_rescue.is_some() {
+            denoiser.set_iso_rescue_mz(Some(md.mz_converter));
+        }
         // The accessor serves the run's scale; a multi-calibration run (which the
         // gates refuse) keeps the linear scale here, as before 0.4.0.
         // The gates above already refused a run they cannot calibrate, so a

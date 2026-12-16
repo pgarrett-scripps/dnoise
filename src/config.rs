@@ -83,6 +83,22 @@ pub struct Config {
     /// Deprecated in 0.5.0, like `dia_ms1_overlap_reach`.
     #[serde(skip_serializing)]
     pub ms1_polygon_overlap_reach: Option<f64>,
+    // Experimental MS1 isotope rescue, off by default. Left out of the
+    // serialized form when unset, so provenance of other runs is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso_rescue: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso_rescue_min_feature_length: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso_rescue_max_internal_gap: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso_rescue_min_charge: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso_rescue_max_charge: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso_rescue_scan_tol: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso_rescue_tof_tol: Option<u32>,
     /// `"calibrated"` (default) or `"linear"`.
     pub mobility_scale: Option<crate::mobility::MobilityScale>,
     // Region-of-interest crop.
@@ -142,6 +158,31 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The experimental isotope rescue is off by default and, when off, leaves
+    /// no trace in the serialized config or stages, so provenance written by a
+    /// default run is unchanged.
+    #[test]
+    fn iso_rescue_is_off_and_invisible_by_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let resolved = Config::default().resolve(dir.path()).unwrap();
+        assert!(resolved.iso_rescue.is_none());
+        let stages = serde_json::to_string(&resolved.stages()).unwrap();
+        assert!(!stages.contains("iso_rescue"), "{stages}");
+        let config = serde_json::to_string(&Config::default()).unwrap();
+        assert!(!config.contains("iso_rescue"), "{config}");
+        let on = Config {
+            iso_rescue: Some(true),
+            ..Config::default()
+        };
+        let resolved = on.resolve(dir.path()).unwrap();
+        assert_eq!(resolved.iso_rescue.unwrap().min_feature_length, 3);
+        assert!(
+            serde_json::to_string(&resolved.stages())
+                .unwrap()
+                .contains("iso_rescue")
+        );
+    }
 
     #[test]
     fn round_trips_through_toml() {
@@ -278,6 +319,8 @@ pub struct ResolvedConfig {
     pub dia_ms1: Option<DiaMs1WindowParams>,
     /// Resolved processing parameters.
     pub ms1_polygon: Option<Ms1PolygonParams>,
+    /// Resolved processing option (experimental MS1 isotope rescue).
+    pub iso_rescue: Option<dnoise_core::IsoRescueParams>,
     /// Resolved scan ↔ 1/K0 scale.
     pub mobility_scale: crate::mobility::MobilityScale,
     /// Resolved processing option.
@@ -310,6 +353,7 @@ impl ResolvedConfig {
             dda_window: self.dda_window.as_ref(),
             dia_ms1: self.dia_ms1.as_ref(),
             ms1_polygon: self.ms1_polygon.as_ref(),
+            iso_rescue: self.iso_rescue.as_ref(),
             mobility_scale: self.mobility_scale,
         }
     }
@@ -420,6 +464,20 @@ impl Config {
             overlap: self.ms1_polygon_overlap.unwrap_or(d.overlap),
         };
         let ms1_polygon = self.ms1_polygon.unwrap_or(true).then_some(ms1_polygon);
+        let d = dnoise_core::IsoRescueParams::default();
+        let iso_rescue = dnoise_core::IsoRescueParams {
+            min_feature_length: self
+                .iso_rescue_min_feature_length
+                .unwrap_or(d.min_feature_length),
+            max_internal_gap: self
+                .iso_rescue_max_internal_gap
+                .unwrap_or(d.max_internal_gap),
+            min_charge: self.iso_rescue_min_charge.unwrap_or(d.min_charge),
+            max_charge: self.iso_rescue_max_charge.unwrap_or(d.max_charge),
+            scan_tol: self.iso_rescue_scan_tol.unwrap_or(d.scan_tol),
+            tof_tol: self.iso_rescue_tof_tol.unwrap_or(d.tof_tol),
+        };
+        let iso_rescue = self.iso_rescue.unwrap_or(false).then_some(iso_rescue);
         let mut filter = filter;
         if let Some(ppm) = self.mz_ppm {
             if !ppm.is_finite()
@@ -443,6 +501,7 @@ impl Config {
             dda_window,
             dia_ms1,
             ms1_polygon,
+            iso_rescue,
             mobility_scale: self.mobility_scale.unwrap_or_default(),
             crop: CropParams {
                 mz_min: self.mz_min,
@@ -558,6 +617,16 @@ impl Config {
             c.ms1_polygon_mz_pad = Some(p.mz_pad);
             c.ms1_polygon_im_pad = Some(p.im_pad);
             c.ms1_polygon_overlap = Some(p.overlap);
+        }
+        // Written only when on, so other runs' provenance is unchanged.
+        if let Some(p) = stages.iso_rescue {
+            c.iso_rescue = Some(true);
+            c.iso_rescue_min_feature_length = Some(p.min_feature_length);
+            c.iso_rescue_max_internal_gap = Some(p.max_internal_gap);
+            c.iso_rescue_min_charge = Some(p.min_charge);
+            c.iso_rescue_max_charge = Some(p.max_charge);
+            c.iso_rescue_scan_tol = Some(p.scan_tol);
+            c.iso_rescue_tof_tol = Some(p.tof_tol);
         }
         if let Some(crop) = options.crop {
             c.mz_min = crop.mz_min;

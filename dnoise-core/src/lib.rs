@@ -51,6 +51,7 @@ pub mod error;
 pub mod filter;
 pub mod frame;
 pub mod halo;
+pub mod iso_rescue;
 pub mod mobility;
 pub mod msms;
 pub mod neighbor;
@@ -68,8 +69,8 @@ pub use frame::{CsrFrame, FlatFrame};
 pub use mobility::{MobilityScale, ScanToMobility};
 pub use params::{
     BoxCentroidParams, CropParams, DdaWindowParams, DiaMs1WindowParams, DiaWindowParams,
-    FilterParams, HaloParams, Ms1PolygonParams, MsmsFilterParams, NeighborParams, SmoothParams,
-    Stages, WatershedParams,
+    FilterParams, HaloParams, IsoRescueParams, Ms1PolygonParams, MsmsFilterParams, NeighborParams,
+    SmoothParams, Stages, WatershedParams,
 };
 pub use pipeline::{Acquisition, DecodedFrame, Denoiser};
 pub use windows::{DiaWindows, FrameMeta, PasefWindow};

@@ -552,8 +552,48 @@ pub struct Stages<'a> {
     /// when the run stores no polygon.
     /// `None` disables it.
     pub ms1_polygon: Option<&'a Ms1PolygonParams>,
+    /// **Experimental**, off by default: MS1 isotope rescue
+    /// ([`crate::iso_rescue`]). Also keep points that survive a looser streak
+    /// setting and have an isotope partner. `None` disables it, and is left out
+    /// of the serialized form so provenance is unchanged when it is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso_rescue: Option<&'a IsoRescueParams>,
     /// Scan ↔ 1/K0 scale for the two MS1 gates, their 1/K0 pads, and
     /// the mobility crop ([`crate::mobility`]). Defaults to Bruker's
     /// acquisition calibration, the scale the polygon and windows are defined on.
     pub mobility_scale: crate::mobility::MobilityScale,
+}
+
+/// Knobs for the experimental MS1 isotope rescue ([`crate::iso_rescue`]). A point
+/// the streak filter drops is kept anyway when it survives the looser streak
+/// setting below and another loose survivor sits at one of its isotope
+/// positions, `m/z ± 1.00336 / z` for `z` in `min_charge..=max_charge`, within
+/// `scan_tol` scans and `tof_tol` TOF indices.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct IsoRescueParams {
+    /// Minimum occupied scans of the loose streak setting.
+    pub min_feature_length: usize,
+    /// Maximum bridged gap of the loose streak setting.
+    pub max_internal_gap: usize,
+    /// Lowest charge state whose isotope spacing is searched.
+    pub min_charge: u8,
+    /// Highest charge state whose isotope spacing is searched.
+    pub max_charge: u8,
+    /// Scan tolerance of the partner match.
+    pub scan_tol: u32,
+    /// TOF-index tolerance of the partner match.
+    pub tof_tol: u32,
+}
+
+impl Default for IsoRescueParams {
+    fn default() -> Self {
+        Self {
+            min_feature_length: 3,
+            max_internal_gap: 4,
+            min_charge: 2,
+            max_charge: 3,
+            scan_tol: 2,
+            tof_tol: 2,
+        }
+    }
 }
