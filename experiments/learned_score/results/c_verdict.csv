@@ -1,0 +1,12 @@
+,pass
+self_len3: faithful above line every run,False
+self_len3: >= 3 pp on both 250 pg runs,True
+self_len3: LFQ no more than 0.5% below line,False
+self_mid: faithful above line every run,False
+self_mid: >= 3 pp on both 250 pg runs,True
+self_mid: LFQ no more than 0.5% below line,False
+random_len3 below line every run,True
+self_len3: dda5 species ratios vs len3,True
+self_len3: dda5 protein CV vs len3,True
+self_mid: dda5 species ratios vs gap4,False
+self_mid: dda5 protein CV vs gap4,True
