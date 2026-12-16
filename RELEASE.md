@@ -1,8 +1,8 @@
 # Releasing dnoise
 
-**No release is in progress.** The latest release is v0.6.0, tagged 2026-10-11 at
-`3c1772e`, archived as
-[10.5281/zenodo.23301791](https://doi.org/10.5281/zenodo.23301791).
+**No release is in progress.** The latest release is v0.7.0, tagged 2026-12-15 at
+`6667802`, archived as
+[10.5281/zenodo.25275271](https://doi.org/10.5281/zenodo.25275271).
 
 The workspace publishes two crates at the same version, `dnoise-core` and
 `dnoise`, and `release.yml` publishes `dnoise-core` first. `dnoise-gui` is not
@@ -36,6 +36,7 @@ published to crates.io and ships only as an attached binary archive.
 
 | Version | Date | Tag commit | Version DOI | Default output |
 |---|---|---|---|---|
+| 0.7.0 | 2026-12-15 | `6667802` | [10.5281/zenodo.25275271](https://doi.org/10.5281/zenodo.25275271) | same data as 0.6.0, not byte-identical (zstd 1.6.0 shifts `Frames.TimsId`) |
 | 0.6.0 | 2026-10-11 | `3c1772e` | [10.5281/zenodo.23301791](https://doi.org/10.5281/zenodo.23301791) | unchanged from 0.5.0 |
 | 0.5.0 | 2026-09-25 | `9beeb3d` | [10.5281/zenodo.22965157](https://doi.org/10.5281/zenodo.22965157) | **changed** on both acquisition types |
 | 0.4.0 | 2026-09-23 | `9d2054c` | [10.5281/zenodo.22929326](https://doi.org/10.5281/zenodo.22929326) | **changed** on both acquisition types |
