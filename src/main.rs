@@ -48,6 +48,15 @@ struct Cli {
     /// Filter passes (each re-applies to the previous survivors).
     #[arg(long)]
     iterations: Option<usize>,
+    /// Auto mode (opt-in): choose --min-feature-length and --max-internal-gap
+    /// from the data. Keeps the fewest MS1 points that still keep --auto-limit
+    /// percent of the estimated real (repeated in time) MS1 signal. Cannot be
+    /// combined with an explicit length or gap.
+    #[arg(long)]
+    auto: bool,
+    /// Auto mode: percent of estimated real MS1 signal to keep [default: 90].
+    #[arg(long, value_name = "PCT", requires = "auto")]
+    auto_limit: Option<f64>,
 
     /// MS1 support: previous/next compatible MS1 observations for the filtering
     /// decision only; native output intensities are preserved (0 = off).
@@ -621,6 +630,16 @@ fn main() -> Result<()> {
     if cli.no_halo {
         cfg.halo = Some(false);
     }
+    if cli.auto {
+        cfg.auto = Some(true);
+    }
+    if let Some(value) = cli.auto_limit {
+        cfg.auto_limit = Some(value);
+    }
+    let auto_outcome = {
+        let pool = cfg.clone();
+        pool.in_thread_pool(|| dnoise::config::apply_auto(&mut [(cli.input.as_path(), &mut cfg)]))?
+    };
     let resolved = cfg.resolve(&cli.input)?;
     let params = resolved.filter;
     let crop = resolved.crop;
@@ -739,7 +758,10 @@ fn main() -> Result<()> {
     // Optional JSON report: the effective config plus the reduction stats, for
     // parameter sweeps and provenance. Written for both real and dry runs.
     if let Some(path) = &cli.report {
-        let report = dnoise::provenance::report(&cli.input, &params, &stages, &options, &stats);
+        let mut report = dnoise::provenance::report(&cli.input, &params, &stages, &options, &stats);
+        if let Some(outcome) = &auto_outcome {
+            report["auto"] = serde_json::to_value(outcome)?;
+        }
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()
             .write(true)

@@ -41,6 +41,7 @@
 
 #![warn(missing_docs)]
 
+pub mod auto;
 pub mod average;
 pub mod box_centroid;
 pub mod convert;

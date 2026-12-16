@@ -1,0 +1,199 @@
+//! Opt-in auto mode: choose the streak filter's `min_feature_length` and
+//! `max_internal_gap` from the data, one setting per dataset.
+//!
+//! The estimator lives in [`dnoise_core::auto`] (no I/O). This module samples
+//! and reads the MS1 frames of each run and applies the choice rule. It uses no
+//! precursor table and no search result, so it runs the same on DDA and DIA.
+
+use std::path::{Path, PathBuf};
+
+use dnoise_core::auto::{Sampling, Tally, sample_ms1, support_keys};
+use rayon::prelude::*;
+
+use crate::frame::FlatFrame;
+use crate::tsr::FrameReader;
+use crate::{DnoiseError, FilterParams, Result};
+
+pub use dnoise_core::auto::{
+    AUTO_GAPS, AUTO_LENGTHS, AutoChoice, DEFAULT_LIMIT, SettingEstimate, choose, grid,
+};
+
+/// Estimates for every grid setting on one run.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RunEstimate {
+    /// Input `.d` folder.
+    pub input: PathBuf,
+    /// MS1 frames sampled.
+    pub frames_sampled: usize,
+    /// One entry per grid setting, in [`grid`] order.
+    pub settings: Vec<SettingEstimate>,
+}
+
+/// The outcome of auto mode for one dataset (one or more runs).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AutoOutcome {
+    /// Required percent of estimated real signal kept.
+    pub limit: f64,
+    /// The chosen setting (the defaults when `fallback` is set).
+    pub choice: AutoChoice,
+    /// Per-run estimates for the runs that could be estimated.
+    pub runs: Vec<RunEstimate>,
+    /// Runs that could not be estimated (too few MS1 frames or no repeated signal).
+    pub skipped: Vec<PathBuf>,
+    /// True when no run could be estimated and the defaults were used.
+    pub fallback: bool,
+}
+
+/// Estimate every grid setting on one run, sampling MS1 frames evenly.
+/// `Ok(None)` when the run is too short or has no repeated MS1 signal.
+pub fn estimate_run(input: &Path, base: &FilterParams) -> Result<Option<RunEstimate>> {
+    estimate_run_at(input, base, None)
+}
+
+/// As [`estimate_run`], sampling the given MS1 positions (0-based positions in
+/// the run's MS1 frame list) instead of the even spacing. For tests and checks
+/// against other implementations.
+pub fn estimate_run_at(
+    input: &Path,
+    base: &FilterParams,
+    positions: Option<&[usize]>,
+) -> Result<Option<RunEstimate>> {
+    let meta = crate::tdf::read_frame_meta(&input.join("analysis.tdf"))?;
+    let ms1: Vec<usize> = (0..meta.len()).filter(|&j| meta[j].is_ms1()).collect();
+    let times: Vec<f64> = ms1.iter().map(|&j| meta[j].rt).collect();
+    let Some(mut s) = sample_ms1(&times) else {
+        return Ok(None);
+    };
+    if let Some(p) = positions {
+        if p.iter().any(|&k| k < s.far || k + s.far >= ms1.len()) {
+            return Err(DnoiseError::InvalidInput(
+                "auto: sampled MS1 position too close to the run edge".into(),
+            ));
+        }
+        s = Sampling {
+            positions: p.to_vec(),
+            far: s.far,
+        };
+    }
+    let reader = FrameReader::new(input).map_err(|e| DnoiseError::OpenFrames(e.to_string()))?;
+    let read = |k: usize| -> Result<FlatFrame> {
+        let j = ms1[k];
+        if meta[j].num_peaks == 0 {
+            return Ok(FlatFrame {
+                frame_id: meta[j].id,
+                num_scans: meta[j].num_scans,
+                scan: vec![],
+                tof: vec![],
+                intensity: vec![],
+            });
+        }
+        reader
+            .get(j)
+            .map(|f| FlatFrame::from_frame(&f))
+            .map_err(|e| DnoiseError::FrameRead {
+                index: j,
+                message: e.to_string(),
+            })
+    };
+    let far = s.far;
+    let tally = s
+        .positions
+        .par_iter()
+        .map(|&k| -> Result<Tally> {
+            let f = read(k)?;
+            let (a, b) = (read(k - 1)?, read(k + 1)?);
+            let (fa, fb) = (read(k - far)?, read(k + far)?);
+            let mut t = Tally::default();
+            t.add_frame(
+                &f,
+                &support_keys(&[&a, &b], base),
+                &support_keys(&[&fa, &fb], base),
+                base,
+            );
+            Ok(t)
+        })
+        .try_reduce(Tally::default, |a, b| Ok(a.merge(&b)))?;
+    Ok(tally.estimates().map(|settings| RunEstimate {
+        input: input.to_path_buf(),
+        frames_sampled: s.positions.len(),
+        settings,
+    }))
+}
+
+/// Choose one setting for all `inputs`. Runs that cannot be estimated are
+/// skipped with a warning; if none can be, the defaults are used.
+pub fn choose_for(inputs: &[&Path], base: &FilterParams, limit: f64) -> Result<AutoOutcome> {
+    if !(limit > 0.0 && limit <= 100.0) {
+        return Err(DnoiseError::InvalidInput(format!(
+            "auto_limit must be in (0, 100], got {limit}"
+        )));
+    }
+    let mut runs = Vec::new();
+    let mut skipped = Vec::new();
+    for input in inputs {
+        match estimate_run(input, base)? {
+            Some(r) => {
+                for e in &r.settings {
+                    tracing::info!(
+                        input = %input.display(),
+                        min_feature_length = e.min_feature_length,
+                        max_internal_gap = e.max_internal_gap,
+                        kept_pct = format!("{:.1}", e.kept_pct),
+                        estimate = format!("{:.1}", e.estimate),
+                        "auto: estimate"
+                    );
+                }
+                runs.push(r);
+            }
+            None => {
+                tracing::warn!(
+                    input = %input.display(),
+                    "auto: too few MS1 frames or no repeated MS1 signal; run not estimated"
+                );
+                skipped.push(input.to_path_buf());
+            }
+        }
+    }
+    let per_run: Vec<Vec<SettingEstimate>> = runs.iter().map(|r| r.settings.clone()).collect();
+    let (choice, fallback) = match choose(&per_run, limit) {
+        Some(c) => (c, false),
+        None => {
+            let d = FilterParams::default();
+            tracing::warn!(
+                min_feature_length = d.min_feature_length,
+                max_internal_gap = d.max_internal_gap,
+                "auto: no run could be estimated; using the default setting"
+            );
+            (
+                AutoChoice {
+                    min_feature_length: d.min_feature_length,
+                    max_internal_gap: d.max_internal_gap,
+                    met_limit: false,
+                },
+                true,
+            )
+        }
+    };
+    if !fallback && !choice.met_limit {
+        tracing::warn!(
+            limit,
+            "auto: no setting reaches the limit in every run; taking the highest worst-run estimate"
+        );
+    }
+    tracing::info!(
+        min_feature_length = choice.min_feature_length,
+        max_internal_gap = choice.max_internal_gap,
+        limit,
+        runs = runs.len(),
+        "auto: chosen setting (reproduce with --min-feature-length {} --max-internal-gap {})",
+        choice.min_feature_length,
+        choice.max_internal_gap
+    );
+    Ok(AutoOutcome {
+        limit,
+        choice,
+        runs,
+        skipped,
+        fallback,
+    })
+}

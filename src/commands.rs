@@ -59,6 +59,15 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                         job.config.skip_validation = Some(false);
                     }
                 }
+                // Auto jobs form one dataset: one setting for all of them.
+                let auto_outcome = {
+                    let mut jobs: Vec<(&std::path::Path, &mut dnoise::config::Config)> = batch
+                        .jobs
+                        .iter_mut()
+                        .map(|j| (j.input.as_path(), &mut j.config))
+                        .collect();
+                    dnoise::config::apply_auto(&mut jobs)?
+                };
                 if !dry_run {
                     dnoise::batch::preflight(&batch.jobs, force)?;
                 }
@@ -111,8 +120,11 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                         Err(e)=>{failures+=1;results.push(serde_json::json!({"input":job.input,"output":job.output,"success":false,"error":e.to_string()}));}
                     }
                 }
-                let result =
+                let mut result =
                     serde_json::json!({"schema_version":1,"failures":failures,"jobs":results});
+                if let Some(outcome) = &auto_outcome {
+                    result["auto"] = serde_json::to_value(outcome)?;
+                }
                 let json = serde_json::to_string_pretty(&result)?;
                 if let Some(path) = report {
                     use std::io::Write;

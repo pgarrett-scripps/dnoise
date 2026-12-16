@@ -40,6 +40,7 @@ pub use dnoise_core::{
     polygon, smooth, watershed,
 };
 
+pub mod auto;
 pub mod codec;
 #[cfg(feature = "config")]
 pub mod config;

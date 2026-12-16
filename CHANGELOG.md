@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Auto settings (experimental, opt-in): `--auto` and `--auto-limit PCT`
+  (config keys `auto`, `auto_limit`) choose `min_feature_length` and
+  `max_internal_gap` per dataset from the data. The estimate is the share of
+  MS1 intensity that repeats in the neighbouring MS1 frame (minus the same
+  measured about 40 s away) that each setting keeps, on 40 evenly spaced MS1
+  frames. It reads no search result. The chosen values are recorded as plain
+  settings. Identifications on DIA after auto mode are untested.
+- `dnoise-core`: new module `auto` (estimator, grid, choice rule). Additive.
+- `dnoise`: new module `auto` and `config::apply_auto`. Additive. `Config`
+  gains two optional fields that are never serialized when unset, so default
+  output and provenance are unchanged.
+
 ## [0.7.0] - 2026-12-15
 
 ### Security

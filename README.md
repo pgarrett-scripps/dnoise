@@ -120,6 +120,43 @@ informs filtering: output retains native points and intensities unless optional
 smoothing/centroiding is enabled. Quantitative accuracy remains unvalidated.
 See [neighbor options, boundaries, and validation](docs/neighbors.md).
 
+## Auto settings (experimental)
+
+`--auto` chooses `--min-feature-length` and `--max-internal-gap` from the data
+instead of using the fixed defaults:
+
+```bash
+dnoise input.d output.d --auto                 # limit 90
+dnoise input.d output.d --auto --auto-limit 85
+```
+
+What it measures: on 40 MS1 frames spaced evenly over the run, a point counts as
+supported when a point of a loose streak (length 3, gap 4) sits within 3 scans
+and 2 TOF indices of it in the previous or next MS1 frame. The same test against
+MS1 frames about 40 s away gives the rate of chance support. Supported minus
+chance-supported intensity estimates the real, repeated MS1 signal. For each
+setting on the grid (length 2, 3, 4, 5, 6, 8, 10, 12 by gap 2, 4) auto mode
+computes the share of that estimate the setting keeps, and picks the setting that
+keeps the fewest points while keeping at least the limit (default 90%). If no
+setting reaches it, the one with the highest estimate is used. No precursor
+table or search result is read, so DDA and DIA runs are treated the same.
+
+- **One setting per dataset.** In `dnoise batch`, every job with
+  `"auto": true` shares one setting: the fewest mean kept points among settings
+  that reach the limit in every run (else the highest worst-run estimate). Those
+  jobs must share `auto_limit` and the other filter settings.
+- **Reproducible with plain flags.** The chosen length and gap are written to
+  `dnoise.config.toml` and `dnoise.provenance.json` like any explicit setting,
+  and logged with every run's estimates. `--report` adds an `auto` section.
+- **Conflicts and fallbacks.** An explicit length or gap together with `--auto`
+  is an error. A run with too few MS1 frames or no repeated MS1 signal is
+  skipped with a warning. If no run can be estimated, the defaults are used.
+- **Validation.** Checked against precursor positions on DDA and DIA runs, and
+  against Sage identifications and label-free quantification on DDA runs only.
+  Identifications on DIA after auto mode are untested.
+
+Config-file keys: `auto = true`, `auto_limit = 90`.
+
 ## Compatibility
 
 Type-2 synchro-PASEF, midia-PASEF, and Slice-PASEF examples are supported through
