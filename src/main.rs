@@ -262,6 +262,23 @@ struct Cli {
     #[arg(long, hide = true)]
     ms1_polygon_overlap_reach: Option<f64>,
 
+    /// Experimental, off by default: replace the box halo with a halo profile
+    /// learned from this run (frame pairs 30 s apart). Below
+    /// halo_learned_min_parents learned parents the box halo runs instead.
+    #[arg(long)]
+    halo_learned: bool,
+    /// Experimental: apply a saved learned halo profile (JSON) instead of
+    /// learning one from the run. Implies --halo-learned.
+    #[arg(long)]
+    halo_profile: Option<std::path::PathBuf>,
+    /// Experimental learned halo: also remove points at isotope positions of
+    /// their parent (isotope protection is on by default).
+    #[arg(long)]
+    no_halo_learned_iso: bool,
+    /// Experimental learned halo: multiply every learned ratio by this factor.
+    #[arg(long)]
+    halo_learned_scale: Option<f64>,
+
     /// Convert mobility scans to 1/K0 with timsrust's straight line between the
     /// acquisition-range bounds (dnoise before 0.4.0) instead of the run's
     /// TimsCalibration, for the MS1 gates and the mobility crop.
@@ -558,6 +575,18 @@ fn main() -> Result<()> {
     }
     if let Some(value) = cli.ms1_polygon_overlap_reach {
         cfg.ms1_polygon_overlap_reach = Some(value);
+    }
+    if cli.halo_learned {
+        cfg.halo_learned = Some(true);
+    }
+    if let Some(path) = &cli.halo_profile {
+        cfg.halo_profile = Some(path.clone());
+    }
+    if cli.no_halo_learned_iso {
+        cfg.halo_learned_iso = Some(false);
+    }
+    if let Some(value) = cli.halo_learned_scale {
+        cfg.halo_learned_scale = Some(value);
     }
     if cli.linear_mobility {
         cfg.mobility_scale = Some(dnoise::MobilityScale::Linear);

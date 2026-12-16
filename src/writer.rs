@@ -81,6 +81,13 @@ pub struct DenoiseStats {
     pub active_gates: crate::provenance::ActiveGates,
     /// Multiple calibration segments were detected for physical gates or crops.
     pub multiple_calibrations: bool,
+    /// Experimental learned halo: parents its profile was learned from
+    /// (`None` when the learned halo is off).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_learned_parents: Option<u64>,
+    /// Experimental learned halo: too few parents, so the box halo ran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_learned_fallback: Option<bool>,
 }
 
 /// Progress update passed to the callback of [`denoise_with_progress`].
@@ -515,6 +522,31 @@ fn run<F: FnMut(Progress)>(
     denoiser.set_dia_ms1_gate(dia_ms1_gate);
     denoiser.set_polygon_gate(polygon_gate);
     denoiser.set_crop_gate(crop_gate);
+    let (mut halo_learned_parents, mut halo_learned_fallback) = (None, None);
+    if let Some(hl) = stages.halo_learned {
+        let md = MetadataReader::new(&in_tdf).map_err(|e| DnoiseError::Metadata(e.to_string()))?;
+        let t0 = std::time::Instant::now();
+        let prof = crate::halo_learn::profile(&reader, &meta, &md.mz_converter, hl)?;
+        let parents = prof.total_parents();
+        let fallback = parents < hl.min_parents;
+        info!(
+            parents,
+            pairs = prof.pairs,
+            skipped_present = prof.skipped_present,
+            fallback,
+            seconds = t0.elapsed().as_secs_f64(),
+            "learned halo: profile ready"
+        );
+        halo_learned_parents = Some(parents);
+        halo_learned_fallback = Some(fallback);
+        let iso = hl
+            .iso_protect
+            .then_some(dnoise_core::halo_learned::IsoProtect {
+                tof2mz: md.mz_converter,
+                iso_tol: hl.iso_tol,
+            });
+        denoiser.set_halo_profile((!fallback).then_some(prof), iso);
+    }
     denoiser.set_rt_crop(crop);
     let denoiser = denoiser;
 
@@ -718,6 +750,8 @@ fn run<F: FnMut(Progress)>(
             let (mz, im) = tdf::count_calibration_segments(&in_tdf)?;
             mz > 1 || im > 1
         },
+        halo_learned_parents,
+        halo_learned_fallback,
     })
 }
 

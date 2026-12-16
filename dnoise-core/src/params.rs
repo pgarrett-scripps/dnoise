@@ -552,8 +552,44 @@ pub struct Stages<'a> {
     /// when the run stores no polygon.
     /// `None` disables it.
     pub ms1_polygon: Option<&'a Ms1PolygonParams>,
+    /// **Experimental**, off by default: the learned halo filter
+    /// ([`crate::halo_learned`]) in place of the box halo. The profile is set
+    /// on the [`crate::Denoiser`] by the caller; without one the box runs.
+    /// Left out of the serialized form when off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_learned: Option<&'a HaloLearnedParams>,
     /// Scan ↔ 1/K0 scale for the two MS1 gates, their 1/K0 pads, and
     /// the mobility crop ([`crate::mobility`]). Defaults to Bruker's
     /// acquisition calibration, the scale the polygon and windows are defined on.
     pub mobility_scale: crate::mobility::MobilityScale,
+}
+
+/// Knobs for the experimental learned halo ([`crate::halo_learned`]).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct HaloLearnedParams {
+    /// A saved profile to apply; `None` learns one from the run itself.
+    pub profile: Option<std::path::PathBuf>,
+    /// Never remove a point at an isotope position of its parent.
+    pub iso_protect: bool,
+    /// Isotope half-width in TOF indices, at apply and while learning.
+    pub iso_tol: u32,
+    /// Below this many learned parents the run keeps the box halo.
+    pub min_parents: u64,
+    /// Factor on every learned ratio.
+    pub scale: f64,
+    /// Frame pairs to learn from.
+    pub pairs: usize,
+}
+
+impl Default for HaloLearnedParams {
+    fn default() -> Self {
+        Self {
+            profile: None,
+            iso_protect: true,
+            iso_tol: 6,
+            min_parents: 2000,
+            scale: 1.0,
+            pairs: 40,
+        }
+    }
 }

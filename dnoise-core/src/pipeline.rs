@@ -244,6 +244,10 @@ pub struct Denoiser<'a> {
     polygon: Option<PolygonGate>,
     crop: Option<CropGate>,
     neighbors: Option<NeighborIndex>,
+    halo_profile: Option<(
+        crate::halo_learned::HaloProfile,
+        Option<crate::halo_learned::IsoProtect>,
+    )>,
 }
 
 impl<'a> Denoiser<'a> {
@@ -277,6 +281,7 @@ impl<'a> Denoiser<'a> {
             dia_ms1: None,
             polygon: None,
             crop: None,
+            halo_profile: None,
             neighbors: None,
         })
     }
@@ -354,6 +359,19 @@ impl<'a> Denoiser<'a> {
     /// the gate does not run for this acquisition ([`effective_stages`]).
     pub fn set_dia_ms1_gate(&mut self, gate: Option<DiaMs1Gate>) {
         self.dia_ms1 = gate.filter(|_| self.stages.dia_ms1.is_some() && !self.crop_only);
+    }
+
+    /// The learned halo profile, and isotope protection for it. Ignored in
+    /// crop-only mode and when [`Stages::halo_learned`] is `None`; when unset
+    /// the box halo runs.
+    pub fn set_halo_profile(
+        &mut self,
+        profile: Option<crate::halo_learned::HaloProfile>,
+        iso: Option<crate::halo_learned::IsoProtect>,
+    ) {
+        self.halo_profile = profile
+            .filter(|_| self.stages.halo_learned.is_some() && !self.crop_only)
+            .map(|p| (p, iso));
     }
 
     /// The MS1 selection-polygon gate. Ignored in crop-only mode and when the
@@ -832,9 +850,7 @@ impl<'a> Denoiser<'a> {
                     .zip(&sub.tof)
                     .any(|(&kept, t)| kept && !(lo..=hi).contains(t));
                 if !escaped {
-                    if let Some(hp) = self.stages.halo {
-                        apply_halo(&sub, hp, &mut sub_keep);
-                    }
+                    self.halo_stage(&sub, &mut sub_keep);
                     let mut keep = vec![false; frame.len()];
                     for (&k, kept) in idx.iter().zip(sub_keep) {
                         keep[k] = kept;
@@ -845,10 +861,17 @@ impl<'a> Denoiser<'a> {
         }
         let mut keep = filter_iterated(frame, params);
         self.apply_ms1_gates(frame, &mut keep);
-        if let Some(hp) = self.stages.halo {
-            apply_halo(frame, hp, &mut keep);
-        }
+        self.halo_stage(frame, &mut keep);
         keep
+    }
+
+    /// The MS1 halo stage: the learned profile when one is set, else the box.
+    fn halo_stage(&self, frame: &FlatFrame, keep: &mut [bool]) {
+        if let Some((profile, iso)) = &self.halo_profile {
+            crate::halo_learned::apply(frame, profile, iso.as_ref(), keep);
+        } else if let Some(hp) = self.stages.halo {
+            apply_halo(frame, hp, keep);
+        }
     }
 
     /// AND the MS1 acquisition gates into `keep`: the diaPASEF window gate, then

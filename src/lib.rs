@@ -44,6 +44,7 @@ pub mod codec;
 #[cfg(feature = "config")]
 pub mod config;
 pub mod error;
+pub mod halo_learn;
 pub mod mobility;
 pub mod msms;
 mod neighbor;
@@ -65,8 +66,8 @@ pub use error::{DecodeError, DnoiseError, Result};
 pub use mobility::MobilityScale;
 pub use params::{
     BoxCentroidParams, CropParams, DdaWindowParams, DiaMs1WindowParams, DiaWindowParams,
-    FilterParams, HaloParams, Ms1PolygonParams, MsmsFilterParams, NeighborParams, SmoothParams,
-    Stages, WatershedParams,
+    FilterParams, HaloLearnedParams, HaloParams, Ms1PolygonParams, MsmsFilterParams,
+    NeighborParams, SmoothParams, Stages, WatershedParams,
 };
 pub use writer::{
     Calibration, DenoiseStats, Progress, RunContext, RunOptions, SampleSpec, denoise,

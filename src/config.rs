@@ -83,6 +83,20 @@ pub struct Config {
     /// Deprecated in 0.5.0, like `dia_ms1_overlap_reach`.
     #[serde(skip_serializing)]
     pub ms1_polygon_overlap_reach: Option<f64>,
+    // Experimental learned halo, off by default. Left out of the serialized
+    // form when unset, so provenance of other runs is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_learned: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_profile: Option<std::path::PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_learned_iso: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_learned_scale: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_learned_min_parents: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_learned_pairs: Option<usize>,
     /// `"calibrated"` (default) or `"linear"`.
     pub mobility_scale: Option<crate::mobility::MobilityScale>,
     // Region-of-interest crop.
@@ -142,6 +156,29 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The experimental learned halo is off by default and, when off, leaves
+    /// no trace in the serialized config or stages, so provenance written by a
+    /// default run is unchanged.
+    #[test]
+    fn halo_learned_is_off_and_invisible_by_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let resolved = Config::default().resolve(dir.path()).unwrap();
+        assert!(resolved.halo_learned.is_none());
+        let stages = serde_json::to_string(&resolved.stages()).unwrap();
+        assert!(!stages.contains("halo_learned"), "{stages}");
+        let config = serde_json::to_string(&Config::default()).unwrap();
+        assert!(
+            !config.contains("halo_learned") && !config.contains("halo_profile"),
+            "{config}"
+        );
+        let on = Config {
+            halo_profile: Some("p.json".into()),
+            ..Config::default()
+        };
+        let resolved = on.resolve(dir.path()).unwrap();
+        assert!(resolved.halo_learned.as_ref().unwrap().iso_protect);
+    }
 
     #[test]
     fn round_trips_through_toml() {
@@ -278,6 +315,8 @@ pub struct ResolvedConfig {
     pub dia_ms1: Option<DiaMs1WindowParams>,
     /// Resolved processing parameters.
     pub ms1_polygon: Option<Ms1PolygonParams>,
+    /// Resolved processing option (experimental learned halo).
+    pub halo_learned: Option<dnoise_core::HaloLearnedParams>,
     /// Resolved scan ↔ 1/K0 scale.
     pub mobility_scale: crate::mobility::MobilityScale,
     /// Resolved processing option.
@@ -310,6 +349,7 @@ impl ResolvedConfig {
             dda_window: self.dda_window.as_ref(),
             dia_ms1: self.dia_ms1.as_ref(),
             ms1_polygon: self.ms1_polygon.as_ref(),
+            halo_learned: self.halo_learned.as_ref(),
             mobility_scale: self.mobility_scale,
         }
     }
@@ -420,6 +460,16 @@ impl Config {
             overlap: self.ms1_polygon_overlap.unwrap_or(d.overlap),
         };
         let ms1_polygon = self.ms1_polygon.unwrap_or(true).then_some(ms1_polygon);
+        let d = dnoise_core::HaloLearnedParams::default();
+        let halo_learned = (self.halo_learned.unwrap_or(false) || self.halo_profile.is_some())
+            .then(|| dnoise_core::HaloLearnedParams {
+                profile: self.halo_profile.clone(),
+                iso_protect: self.halo_learned_iso.unwrap_or(d.iso_protect),
+                iso_tol: d.iso_tol,
+                min_parents: self.halo_learned_min_parents.unwrap_or(d.min_parents),
+                scale: self.halo_learned_scale.unwrap_or(d.scale),
+                pairs: self.halo_learned_pairs.unwrap_or(d.pairs),
+            });
         let mut filter = filter;
         if let Some(ppm) = self.mz_ppm {
             if !ppm.is_finite()
@@ -443,6 +493,7 @@ impl Config {
             dda_window,
             dia_ms1,
             ms1_polygon,
+            halo_learned,
             mobility_scale: self.mobility_scale.unwrap_or_default(),
             crop: CropParams {
                 mz_min: self.mz_min,
@@ -558,6 +609,15 @@ impl Config {
             c.ms1_polygon_mz_pad = Some(p.mz_pad);
             c.ms1_polygon_im_pad = Some(p.im_pad);
             c.ms1_polygon_overlap = Some(p.overlap);
+        }
+        // Written only when on, so other runs' provenance is unchanged.
+        if let Some(p) = stages.halo_learned {
+            c.halo_learned = Some(true);
+            c.halo_profile = p.profile.clone();
+            c.halo_learned_iso = Some(p.iso_protect);
+            c.halo_learned_scale = Some(p.scale);
+            c.halo_learned_min_parents = Some(p.min_parents);
+            c.halo_learned_pairs = Some(p.pairs);
         }
         if let Some(crop) = options.crop {
             c.mz_min = crop.mz_min;
