@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
 ### Security
 - Dependency upgrades that clear four of the five `cargo audit` findings that
   opened against 0.6.0 after its release. `zstd` 0.13.3 to 0.13.6, which brings
@@ -405,7 +407,8 @@ First public release.
 - The SQLite `tdf` plumbing is now crate-private. The type-2 codec moved to the
   public `dnoise::codec` module (`dnoise::tdf::encode::*` → `dnoise::codec::*`).
 
-[Unreleased]: https://github.com/pgarrett-scripps/dnoise/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/pgarrett-scripps/dnoise/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/pgarrett-scripps/dnoise/releases/tag/v0.7.0
 [0.6.0]: https://github.com/pgarrett-scripps/dnoise/releases/tag/v0.6.0
 [0.5.0]: https://github.com/pgarrett-scripps/dnoise/releases/tag/v0.5.0
 [0.4.0]: https://github.com/pgarrett-scripps/dnoise/releases/tag/v0.4.0
