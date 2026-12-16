@@ -1,5 +1,5 @@
 """Pilot 2: at equal points kept, does isotope or next-frame evidence beat just lowering min length?"""
-import sys; src = open("/tmp/claude-1000/s/599566674610/scratchpad/persist.py").read().split("for label in sys.argv[1:]:")[0]; exec(src)
+import sys; src = open(__import__("pathlib").Path(__file__).with_name("persist.py")).read().split("for label in sys.argv[1:]:")[0]; exec(src)
 GRID = [(L, g) for g in (2, 4) for L in (2, 3, 4, 5, 6)]
 for label in sys.argv[1:]:
     d = A/"data/platforms/raw"/runs[label][di]; c = sqlite3.connect(f"file:{d}/analysis.tdf?mode=ro", uri=True)

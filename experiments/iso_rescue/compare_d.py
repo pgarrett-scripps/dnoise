@@ -11,7 +11,8 @@ import sys
 from pathlib import Path
 
 VOLATILE = {"elapsed_seconds", "timestamp", "started", "finished", "worker_threads",
-            "host", "hostname", "created", "time", "date", "threads", "duration_seconds"}
+            "host", "hostname", "created", "time", "date", "threads", "duration_seconds",
+            "build_revision", "completed_unix_seconds"}
 
 
 def tables(d: Path) -> dict:

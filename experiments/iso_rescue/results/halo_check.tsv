@@ -1,0 +1,11 @@
+TCell_1C_20A_I50_L25_Slot1-48_1_2740.d	frames=110	rescued_before_halo=118504	halo_keeps_rescued=92.7%	halo_keeps_default=88.4%	rescue_adds_after_halo=109797
+TCell_5C_22B_I50_L25_Slot1-37_1_2722.d	frames=110	rescued_before_halo=361956	halo_keeps_rescued=93.1%	halo_keeps_default=87.5%	rescue_adds_after_halo=337138
+TCell_40C_23H_I50_L25_Slot1-41_1_2726.d	frames=110	rescued_before_halo=470297	halo_keeps_rescued=90.2%	halo_keeps_default=86.7%	rescue_adds_after_halo=424200
+HeLa_Con1_10ng_R2_I50_L25_Slot1-52_1_3171.d	frames=110	rescued_before_halo=314769	halo_keeps_rescued=94.3%	halo_keeps_default=90.5%	rescue_adds_after_halo=296962
+HeLa_Con4_1ng_R2_I50_L25_Slot1-49_1_3167.d	frames=110	rescued_before_halo=32023	halo_keeps_rescued=97.4%	halo_keeps_default=94.5%	rescue_adds_after_halo=31206
+HeLa_Con7_156pg_R2_I50_L25_Slot1-46_1_3164.d	frames=110	rescued_before_halo=34150	halo_keeps_rescued=97.8%	halo_keeps_default=94.6%	rescue_adds_after_halo=33411
+LFQ_Ultra_PASEF_5min_250pg_Condition_A_REP1.d	frames=41	rescued_before_halo=300941	halo_keeps_rescued=99.6%	halo_keeps_default=99.1%	rescue_adds_after_halo=299869
+LFQ_Ultra_PASEF_15min_250pg_Condition_A_REP1.d	frames=71	rescued_before_halo=330976	halo_keeps_rescued=99.6%	halo_keeps_default=99.0%	rescue_adds_after_halo=329794
+AD_MS_036_AV1_S3-H1_1_6077.d	frames=134	rescued_before_halo=382716	halo_keeps_rescued=97.3%	halo_keeps_default=96.9%	rescue_adds_after_halo=372314
+CAD20211212chenc_WOSP00101_DDA_60min_A549_rep1_1_Slot1-10_1_3152.d	frames=197	rescued_before_halo=5564705	halo_keeps_rescued=79.5%	halo_keeps_default=86.3%	rescue_adds_after_halo=4425595
+250107_Hela_coli_1_1_DDA_a_Slot1-51_1_9376.d	frames=168	rescued_before_halo=1256833	halo_keeps_rescued=87.9%	halo_keeps_default=88.8%	rescue_adds_after_halo=1104341

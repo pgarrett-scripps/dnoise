@@ -11,7 +11,7 @@ WORK=/home/patrick-garrett/Data/scratch/dnoise_iso_rescue/identity
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUNS=(/home/patrick-garrett/Data/dnoise/data/platforms/raw/HeLa_Con7_156pg_R2_I50_L25_Slot1-46_1_3164.d
       /home/patrick-garrett/Data/dnoise/data/dia_5min/raw/LFQ_Ultra2_diaPASEF_5min_50ng_Condition_A_REP1.d)
-rm -rf "$WORK"; mkdir -p "$WORK"
+rm -rf "$WORK"; mkdir -p "$WORK/old" "$WORK/new"
 for r in "${RUNS[@]}"; do
   b=$(basename "$r")
   for v in old new; do

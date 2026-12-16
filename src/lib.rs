@@ -65,8 +65,8 @@ pub use error::{DecodeError, DnoiseError, Result};
 pub use mobility::MobilityScale;
 pub use params::{
     BoxCentroidParams, CropParams, DdaWindowParams, DiaMs1WindowParams, DiaWindowParams,
-    FilterParams, HaloParams, Ms1PolygonParams, MsmsFilterParams, NeighborParams, SmoothParams,
-    Stages, WatershedParams,
+    FilterParams, HaloParams, IsoRescueParams, Ms1PolygonParams, MsmsFilterParams, NeighborParams,
+    SmoothParams, Stages, WatershedParams,
 };
 pub use writer::{
     Calibration, DenoiseStats, Progress, RunContext, RunOptions, SampleSpec, denoise,

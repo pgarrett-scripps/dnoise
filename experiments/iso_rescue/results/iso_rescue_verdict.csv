@@ -1,0 +1,7 @@
+label,rescue_binary_removed_pct,rescue_lfq,tradeoff_lfq,rescue_log2_shift,tradeoff_log2_shift,lfq_above,shift_no_worse,in_range,pass_run
+scp_tcell_1,48.7057,5537.0,5560.4758,-0.2956,-0.3638,False,True,True,False
+scp_tcell_5,42.9123,12902.0,13105.858,-0.2093,-0.2488,False,True,True,False
+scp_tcell_40,36.2025,17122.0,17167.5022,-0.138,-0.1784,False,True,True,False
+scp_hela_10ng,41.6874,18080.0,18085.8003,-0.1142,-0.1601,False,True,True,False
+scp_hela_1ng,51.6421,8268.0,8292.9771,-0.4028,-0.4743,False,True,True,False
+scp_hela_156pg,57.1332,2290.0,2340.764,-0.5055,-0.5455,False,True,True,False
