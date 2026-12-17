@@ -1,0 +1,6 @@
+,pass
+low-input: auto LFQ >= default on every run,True
+low-input: auto faithful >= default on every run,True
+dda5: auto LFQ >= 99% of default on every run,True
+dda5: species ratios no further from original than len3gap4,True
+dda5: protein CV within 0.005 of len3gap4,True
