@@ -16,7 +16,6 @@
 //!
 //! This module is pure (no I/O). The `dnoise` crate reads frames and calls it.
 
-use crate::filter::filter_once;
 use crate::frame::FlatFrame;
 use crate::params::FilterParams;
 
@@ -110,137 +109,37 @@ pub fn support_params(base: &FilterParams) -> FilterParams {
     }
 }
 
-/// The frame's points ordered by (TOF, scan). Keep decisions do not depend on
-/// point order; the filter sorts by TOF on every call, and a sorted input makes
-/// those sorts linear.
-fn sorted_by_tof(f: &FlatFrame) -> FlatFrame {
+/// True when the points are ordered by (TOF, scan).
+fn is_sorted_by_tof(f: &FlatFrame) -> bool {
+    (1..f.len()).all(|i| (f.tof[i - 1], f.scan[i - 1]) <= (f.tof[i], f.scan[i]))
+}
+
+/// The order that sorts the frame by (TOF, scan).
+fn tof_order(f: &FlatFrame) -> Vec<usize> {
     let mut o: Vec<usize> = (0..f.len()).collect();
     o.sort_unstable_by_key(|&i| (f.tof[i], f.scan[i]));
-    subset(f, &o)
+    o
 }
 
-fn key(scan: u32, tof: u32) -> u64 {
-    ((scan as u64) << 32) | tof as u64
-}
-
-/// Sorted, de-duplicated `(scan, tof)` keys of the points in `frames` that
-/// survive the support filter.
-pub fn support_keys(frames: &[&FlatFrame], base: &FilterParams) -> Vec<u64> {
-    let p = support_params(base);
-    let mut keys = Vec::new();
-    for f in frames {
-        let f = &sorted_by_tof(f);
-        let keep = crate::filter::filter_iterated(f, &p);
-        keys.extend(
-            (0..f.len())
-                .filter(|&i| keep[i])
-                .map(|i| key(f.scan[i], f.tof[i])),
-        );
+/// The frame's points ordered by (TOF, scan). Keep decisions do not depend on
+/// point order; the estimator works on sorted frames throughout.
+pub fn sorted_by_tof(f: &FlatFrame) -> FlatFrame {
+    if is_sorted_by_tof(f) {
+        return f.clone();
     }
-    keys.sort_unstable();
-    keys.dedup();
-    keys
-}
-
-/// Per point: is any key within [`SUPPORT_SCAN_RADIUS`] scans and
-/// [`SUPPORT_TOF_RADIUS`] TOF indices?
-pub fn near(frame: &FlatFrame, keys: &[u64]) -> Vec<bool> {
-    let ds = SUPPORT_SCAN_RADIUS;
-    let dt = SUPPORT_TOF_RADIUS;
-    (0..frame.len())
-        .map(|i| {
-            let (s, t) = (frame.scan[i], frame.tof[i]);
-            (s.saturating_sub(ds)..=s.saturating_add(ds)).any(|sa| {
-                let lo = key(sa, t.saturating_sub(dt));
-                let hi = key(sa, t.saturating_add(dt));
-                let j = keys.partition_point(|&k| k < lo);
-                j < keys.len() && keys[j] <= hi
-            })
-        })
-        .collect()
-}
-
-/// Per point: occupied-scan count and summed window intensity of the
-/// gap-closed run covering it in one pass of the filter, before any length or
-/// intensity acceptance (0, 0 when the point is in no run). One pass of
-/// [`filter_once`] keeps exactly the points with `count >= min_feature_length`
-/// and `total >= min_feature_intensity`; `min_feature_length` is not read.
-pub fn span_stats(frame: &FlatFrame, p: &FilterParams) -> (Vec<u32>, Vec<u64>) {
-    let n = frame.len();
-    let mut count = vec![0u32; n];
-    let mut total = vec![0u64; n];
-    if n == 0 {
-        return (count, total);
+    // Sort packed (TOF, scan, intensity) values: much faster than sorting
+    // indices by a key, and the same order (ties are identical points).
+    let mut v: Vec<(u64, u32)> = (0..f.len())
+        .map(|i| (key(f.scan[i], f.tof[i]), f.intensity[i]))
+        .collect();
+    v.sort_unstable();
+    FlatFrame {
+        frame_id: f.frame_id,
+        num_scans: f.num_scans,
+        scan: v.iter().map(|&(k, _)| (k & 0xffff_ffff) as u32).collect(),
+        tof: v.iter().map(|&(k, _)| (k >> 32) as u32).collect(),
+        intensity: v.iter().map(|&(_, x)| x).collect(),
     }
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_unstable_by_key(|&i| frame.tof[i]);
-    let sorted_tof: Vec<u32> = order.iter().map(|&i| frame.tof[i]).collect();
-    let w = p.mz_half_width;
-    let mut profile = vec![0u64; frame.num_scans];
-    let mut touched: Vec<usize> = Vec::new();
-    let mut occupied: Vec<usize> = Vec::new();
-    let mut spans: Vec<(usize, usize, u32, u64)> = Vec::new();
-    let mut k = 0;
-    while k < n {
-        let c = sorted_tof[k];
-        let block_lo = k;
-        let mut block_hi = k + 1;
-        while block_hi < n && sorted_tof[block_hi] == c {
-            block_hi += 1;
-        }
-        let w_lo = sorted_tof.partition_point(|&t| t < c.saturating_sub(w));
-        let w_hi = sorted_tof.partition_point(|&t| t <= c.saturating_add(w));
-        for &idx in &order[w_lo..w_hi] {
-            let s = frame.scan[idx] as usize;
-            if profile[s] == 0 {
-                touched.push(s);
-            }
-            profile[s] += frame.intensity[idx] as u64;
-        }
-        occupied.clear();
-        occupied.extend(
-            touched
-                .iter()
-                .copied()
-                .filter(|&s| profile[s] > 0 && profile[s] >= p.min_window_intensity),
-        );
-        occupied.sort_unstable();
-        spans.clear();
-        if !occupied.is_empty() {
-            let close = |a: usize, b: usize, spans: &mut Vec<(usize, usize, u32, u64)>| {
-                let occ = profile[a..=b]
-                    .iter()
-                    .filter(|&&v| v > 0 && v >= p.min_window_intensity)
-                    .count() as u32;
-                let tot: u64 = profile[a..=b].iter().sum();
-                spans.push((a, b, occ, tot));
-            };
-            let mut start = occupied[0];
-            let mut prev = occupied[0];
-            for &s in &occupied[1..] {
-                if s - prev > p.max_internal_gap + 1 {
-                    close(start, prev, &mut spans);
-                    start = s;
-                }
-                prev = s;
-            }
-            close(start, prev, &mut spans);
-        }
-        for &idx in &order[block_lo..block_hi] {
-            let s = frame.scan[idx] as usize;
-            let i = spans.partition_point(|&(_, e, _, _)| e < s);
-            if i < spans.len() && s >= spans[i].0 {
-                count[idx] = spans[i].2;
-                total[idx] = spans[i].3;
-            }
-        }
-        for &s in &touched {
-            profile[s] = 0;
-        }
-        touched.clear();
-        k = block_hi;
-    }
-    (count, total)
 }
 
 fn subset(frame: &FlatFrame, idx: &[usize]) -> FlatFrame {
@@ -253,56 +152,380 @@ fn subset(frame: &FlatFrame, idx: &[usize]) -> FlatFrame {
     }
 }
 
+/// Run `f` on the frame sorted by (TOF, scan) and return per-point results in
+/// the caller's order.
+fn in_tof_order<T: Clone + Default>(
+    frame: &FlatFrame,
+    f: impl FnOnce(&FlatFrame) -> Vec<T>,
+) -> Vec<T> {
+    if is_sorted_by_tof(frame) {
+        return f(frame);
+    }
+    let o = tof_order(frame);
+    let r = f(&subset(frame, &o));
+    let mut out = vec![T::default(); frame.len()];
+    for (j, &i) in o.iter().enumerate() {
+        out[i] = r[j].clone();
+    }
+    out
+}
+
+/// Tof-major key: sorted keys are ordered by (TOF, scan).
+fn key(scan: u32, tof: u32) -> u64 {
+    ((tof as u64) << 32) | scan as u64
+}
+
+/// Sorted, de-duplicated `(TOF, scan)` keys (TOF in the high 32 bits) of the
+/// points in `frames` that survive the support filter.
+pub fn support_keys(frames: &[&FlatFrame], base: &FilterParams) -> Vec<u64> {
+    let p = support_params(base);
+    let mut keys = Vec::new();
+    let mut sc = Scratch::default();
+    for f in frames {
+        let f = &sorted_by_tof(f);
+        let keep = iterated_sorted(f, &p, &mut sc);
+        keys.extend(
+            (0..f.len())
+                .filter(|&i| keep[i])
+                .map(|i| key(f.scan[i], f.tof[i])),
+        );
+    }
+    keys.sort_unstable();
+    keys.dedup();
+    keys
+}
+
+/// Per point: is any key within [`SUPPORT_SCAN_RADIUS`] scans and
+/// [`SUPPORT_TOF_RADIUS`] TOF indices? `keys` as from [`support_keys`].
+pub fn near(frame: &FlatFrame, keys: &[u64]) -> Vec<bool> {
+    in_tof_order(frame, |f| near_sorted(f, keys))
+}
+
+/// [`near`] on a frame sorted by TOF: one sweep over points and keys with a
+/// per-scan count of the keys inside the TOF window.
+fn near_sorted(f: &FlatFrame, keys: &[u64]) -> Vec<bool> {
+    let ds = SUPPORT_SCAN_RADIUS as usize;
+    let dt = SUPPORT_TOF_RADIUS;
+    let n = f.len();
+    let mut out = vec![false; n];
+    if n == 0 || keys.is_empty() {
+        return out;
+    }
+    let kt = |k: u64| (k >> 32) as u32;
+    let ks = |k: u64| (k & 0xffff_ffff) as usize;
+    let max_scan = keys.iter().map(|&k| ks(k)).max().unwrap_or(0);
+    let mut cnt = vec![0u32; max_scan + 1];
+    let (mut lo, mut hi) = (0usize, 0usize);
+    let mut i = 0;
+    while i < n {
+        let t = f.tof[i];
+        let (lo_v, hi_v) = (t.saturating_sub(dt), t.saturating_add(dt));
+        while hi < keys.len() && kt(keys[hi]) <= hi_v {
+            cnt[ks(keys[hi])] += 1;
+            hi += 1;
+        }
+        while lo < hi && kt(keys[lo]) < lo_v {
+            cnt[ks(keys[lo])] -= 1;
+            lo += 1;
+        }
+        while i < n && f.tof[i] == t {
+            let s = f.scan[i] as usize;
+            let a = s.saturating_sub(ds);
+            let b = (s + ds).min(max_scan);
+            out[i] = a <= b && cnt[a..=b].iter().any(|&c| c > 0);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Reusable buffers of the span kernel.
+#[derive(Default)]
+struct Scratch {
+    profile: Vec<u64>,
+    pos: Vec<u64>,
+    occ: Vec<u64>,
+}
+
+fn bit(b: &[u64], i: usize) -> bool {
+    (b[i >> 6] >> (i & 63)) & 1 == 1
+}
+
+/// Bits `[start, start + len)` of `b` (`len <= 64`) as the low bits of a word;
+/// bits past the end read as 0.
+fn bits_at(b: &[u64], start: usize, len: usize) -> u64 {
+    if len == 0 {
+        return 0;
+    }
+    let (w, o) = (start >> 6, start & 63);
+    let get = |i: usize| b.get(i).copied().unwrap_or(0);
+    let mut v = get(w) >> o;
+    if o != 0 {
+        v |= get(w + 1) << (64 - o);
+    }
+    if len < 64 { v & ((1u64 << len) - 1) } else { v }
+}
+
+fn set_bit(b: &mut [u64], i: usize, on: bool) {
+    let m = 1u64 << (i & 63);
+    if on {
+        b[i >> 6] |= m;
+    } else {
+        b[i >> 6] &= !m;
+    }
+}
+
+/// [`span_stats`] on a frame sorted by (TOF, scan), over only the points
+/// listed in `idx` (ascending positions; the others add nothing, as if removed
+/// from the frame). Results are per entry of `idx`. The TOF window slides (each point enters and
+/// leaves once), and per scan the summed intensity plus two bitsets (positive,
+/// occupied) give each point's run without rebuilding the whole run list for
+/// every TOF block.
+fn span_stats_sorted(
+    f: &FlatFrame,
+    idx: &[usize],
+    p: &FilterParams,
+    sc: &mut Scratch,
+) -> (Vec<u32>, Vec<u64>) {
+    let mut count = vec![0u32; idx.len()];
+    let mut total = vec![0u64; idx.len()];
+    if idx.is_empty() {
+        return (count, total);
+    }
+    let words = f.num_scans.div_ceil(64).max(1);
+    sc.profile.clear();
+    sc.profile.resize(f.num_scans.max(1), 0);
+    sc.pos.clear();
+    sc.pos.resize(words, 0);
+    sc.occ.clear();
+    sc.occ.resize(words, 0);
+    let Scratch { profile, pos, occ } = sc;
+    let mwi = p.min_window_intensity;
+    let step = p.max_internal_gap + 1;
+    let w = p.mz_half_width;
+    let m = idx.len();
+    let (mut lo, mut hi) = (0usize, 0usize);
+    let mut k = 0;
+    while k < m {
+        let c = f.tof[idx[k]];
+        let block_lo = k;
+        while k < m && f.tof[idx[k]] == c {
+            k += 1;
+        }
+        let (lo_v, hi_v) = (c.saturating_sub(w), c.saturating_add(w));
+        while hi < m && f.tof[idx[hi]] <= hi_v {
+            let i = idx[hi];
+            let s = f.scan[i] as usize;
+            profile[s] += f.intensity[i] as u64;
+            set_bit(pos, s, profile[s] > 0);
+            set_bit(occ, s, profile[s] > 0 && profile[s] >= mwi);
+            hi += 1;
+        }
+        while f.tof[idx[lo]] < lo_v {
+            let i = idx[lo];
+            let s = f.scan[i] as usize;
+            profile[s] -= f.intensity[i] as u64;
+            set_bit(pos, s, profile[s] > 0);
+            set_bit(occ, s, profile[s] > 0 && profile[s] >= mwi);
+            lo += 1;
+        }
+        // Block points ascend in scan: reuse the last run while it covers them.
+        let mut last: Option<(usize, usize, u32, u64)> = None;
+        for q in block_lo..k {
+            let s = f.scan[idx[q]] as usize;
+            if let Some((a, b, cn, tt)) = last {
+                if s >= a && s <= b {
+                    count[q] = cn;
+                    total[q] = tt;
+                    continue;
+                }
+            }
+            // Nearest occupied scans at or around `s`. A run bridging an
+            // unoccupied `s` has occupied scans on both sides within `step`
+            // in total, and a run extends only across at most `step` scans.
+            let (mut a, mut b) = if bit(occ, s) {
+                (s, s)
+            } else {
+                let lo = s.saturating_sub(step - 1);
+                let wa = bits_at(occ, lo, s - lo);
+                if wa == 0 {
+                    continue;
+                }
+                let a = lo + 63 - wa.leading_zeros() as usize;
+                let wb = bits_at(occ, s + 1, step - (s - a));
+                if wb == 0 {
+                    continue;
+                }
+                (a, s + 1 + wb.trailing_zeros() as usize)
+            };
+            loop {
+                let lo = a.saturating_sub(step);
+                let w = bits_at(occ, lo, a - lo);
+                if w == 0 {
+                    break;
+                }
+                a = lo + 63 - w.leading_zeros() as usize;
+            }
+            loop {
+                let w = bits_at(occ, b + 1, step);
+                if w == 0 {
+                    break;
+                }
+                b += 1 + w.trailing_zeros() as usize;
+            }
+            let mut cn = 0u32;
+            let mut tt = 0u64;
+            for wi in (a >> 6)..=(b >> 6) {
+                let mut m = u64::MAX;
+                if wi == a >> 6 {
+                    m &= u64::MAX << (a & 63);
+                }
+                if wi == b >> 6 {
+                    m &= u64::MAX >> (63 - (b & 63));
+                }
+                cn += (occ[wi] & m).count_ones();
+                let mut x = pos[wi] & m;
+                while x != 0 {
+                    tt += profile[(wi << 6) + x.trailing_zeros() as usize];
+                    x &= x - 1;
+                }
+            }
+            count[q] = cn;
+            total[q] = tt;
+            last = Some((a, b, cn, tt));
+        }
+    }
+    (count, total)
+}
+
+/// Per point: occupied-scan count and summed window intensity of the
+/// gap-closed run covering it in one pass of the filter, before any length or
+/// intensity acceptance (0, 0 when the point is in no run). One pass of
+/// [`crate::filter::filter_once`] keeps exactly the points with
+/// `count >= min_feature_length` and `total >= min_feature_intensity`;
+/// `min_feature_length` is not read.
+pub fn span_stats(frame: &FlatFrame, p: &FilterParams) -> (Vec<u32>, Vec<u64>) {
+    let r = in_tof_order(frame, |f| {
+        let all: Vec<usize> = (0..f.len()).collect();
+        let (c, t) = span_stats_sorted(f, &all, p, &mut Scratch::default());
+        c.into_iter().zip(t).collect::<Vec<(u32, u64)>>()
+    });
+    r.into_iter().unzip()
+}
+
+fn accept(count: u32, total: u64, l: usize, p: &FilterParams) -> bool {
+    count > 0 && count as usize >= l && total >= p.min_feature_intensity
+}
+
+/// Passes 2.. of [`crate::filter::filter_iterated`] from the pass-1 mask.
+fn iterate_from(
+    f: &FlatFrame,
+    mut keep: Vec<bool>,
+    p: &FilterParams,
+    sc: &mut Scratch,
+) -> Vec<bool> {
+    for _ in 1..p.num_iterations {
+        if !keep.iter().any(|&b| b) {
+            break;
+        }
+        let active: Vec<usize> = (0..f.len()).filter(|&i| keep[i]).collect();
+        let (c, t) = span_stats_sorted(f, &active, p, sc);
+        let mut next = vec![false; f.len()];
+        for (q, &i) in active.iter().enumerate() {
+            next[i] = accept(c[q], t[q], p.min_feature_length, p);
+        }
+        let any = next.iter().any(|&b| b);
+        keep = next;
+        if !any {
+            break;
+        }
+    }
+    keep
+}
+
+/// [`crate::filter::filter_iterated`] on a frame sorted by (TOF, scan).
+fn iterated_sorted(f: &FlatFrame, p: &FilterParams, sc: &mut Scratch) -> Vec<bool> {
+    let n = f.len();
+    if n == 0 || p.num_iterations == 0 {
+        return vec![true; n];
+    }
+    let all: Vec<usize> = (0..n).collect();
+    let (c, t) = span_stats_sorted(f, &all, p, sc);
+    let keep = (0..n)
+        .map(|i| accept(c[i], t[i], p.min_feature_length, p))
+        .collect();
+    iterate_from(f, keep, p, sc)
+}
+
 /// Keep masks for every `(length, gap)` in [`grid`], each equal to
 /// [`crate::filter::filter_iterated`] with `base`'s other parameters. The first
 /// pass is shared by all lengths of one gap.
 pub fn grid_keep_masks(frame: &FlatFrame, base: &FilterParams) -> Vec<Vec<bool>> {
-    let n = frame.len();
-    let mut out = Vec::with_capacity(AUTO_GAPS.len() * AUTO_LENGTHS.len());
-    for &g in &AUTO_GAPS {
-        let pg = FilterParams {
-            max_internal_gap: g,
-            ..*base
-        };
-        let (count, total) = if base.num_iterations > 0 {
-            span_stats(frame, &pg)
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        for &l in &AUTO_LENGTHS {
-            if n == 0 || base.num_iterations == 0 {
-                out.push(vec![true; n]);
-                continue;
+    if is_sorted_by_tof(frame) {
+        return grid_keep_masks_sorted(frame, base);
+    }
+    let o = tof_order(frame);
+    grid_keep_masks_sorted(&subset(frame, &o), base)
+        .into_iter()
+        .map(|m| {
+            let mut out = vec![false; frame.len()];
+            for (j, &i) in o.iter().enumerate() {
+                out[i] = m[j];
             }
+            out
+        })
+        .collect()
+}
+
+fn grid_keep_masks_sorted(frame: &FlatFrame, base: &FilterParams) -> Vec<Vec<bool>> {
+    AUTO_GAPS
+        .iter()
+        .flat_map(|&g| gap_keep_masks_sorted(frame, base, g))
+        .collect()
+}
+
+/// The [`grid_keep_masks`] entries of one gap (one mask per [`AUTO_LENGTHS`]
+/// value), so callers can run the gaps in parallel.
+pub fn gap_keep_masks(frame: &FlatFrame, base: &FilterParams, gap: usize) -> Vec<Vec<bool>> {
+    if is_sorted_by_tof(frame) {
+        return gap_keep_masks_sorted(frame, base, gap);
+    }
+    let o = tof_order(frame);
+    gap_keep_masks_sorted(&subset(frame, &o), base, gap)
+        .into_iter()
+        .map(|m| {
+            let mut out = vec![false; frame.len()];
+            for (j, &i) in o.iter().enumerate() {
+                out[i] = m[j];
+            }
+            out
+        })
+        .collect()
+}
+
+fn gap_keep_masks_sorted(frame: &FlatFrame, base: &FilterParams, gap: usize) -> Vec<Vec<bool>> {
+    let n = frame.len();
+    if n == 0 || base.num_iterations == 0 {
+        return vec![vec![true; n]; AUTO_LENGTHS.len()];
+    }
+    let mut sc = Scratch::default();
+    let all: Vec<usize> = (0..n).collect();
+    let pg = FilterParams {
+        max_internal_gap: gap,
+        ..*base
+    };
+    let (count, total) = span_stats_sorted(frame, &all, &pg, &mut sc);
+    AUTO_LENGTHS
+        .iter()
+        .map(|&l| {
             let p = FilterParams {
                 min_feature_length: l,
                 ..pg
             };
-            let mut keep: Vec<bool> = (0..n)
-                .map(|i| {
-                    count[i] > 0 && count[i] as usize >= l && total[i] >= p.min_feature_intensity
-                })
-                .collect();
-            for _ in 1..p.num_iterations {
-                let active: Vec<usize> = (0..n).filter(|&i| keep[i]).collect();
-                if active.is_empty() {
-                    break;
-                }
-                let mask = filter_once(&subset(frame, &active), &p);
-                let mut next = vec![false; n];
-                for (j, &orig) in active.iter().enumerate() {
-                    next[orig] = mask[j];
-                }
-                let any = next.iter().any(|&b| b);
-                keep = next;
-                if !any {
-                    break;
-                }
-            }
-            out.push(keep);
-        }
-    }
-    out
+            let keep = (0..n).map(|i| accept(count[i], total[i], l, &p)).collect();
+            iterate_from(frame, keep, &p, &mut sc)
+        })
+        .collect()
 }
 
 /// Running sums over the sampled frames of one run.
@@ -342,6 +565,19 @@ impl Tally {
         base: &FilterParams,
     ) {
         let frame = &sorted_by_tof(frame);
+        self.add_masks(frame, near_keys, far_keys, &grid_keep_masks(frame, base));
+    }
+
+    /// As [`Tally::add_frame`] with the frame already ordered by
+    /// [`sorted_by_tof`] and its [`grid_keep_masks`] already computed (for
+    /// example per gap with [`gap_keep_masks`], in parallel).
+    pub fn add_masks(
+        &mut self,
+        frame: &FlatFrame,
+        near_keys: &[u64],
+        far_keys: &[u64],
+        masks: &[Vec<bool>],
+    ) {
         let sup = near(frame, near_keys);
         let ctl = near(frame, far_keys);
         let e: Vec<f64> = (0..frame.len())
@@ -349,7 +585,7 @@ impl Tally {
             .collect();
         self.points += frame.len() as u64;
         self.score_all += e.iter().sum::<f64>();
-        for (j, m) in grid_keep_masks(frame, base).iter().enumerate() {
+        for (j, m) in masks.iter().enumerate() {
             self.kept[j] += m.iter().filter(|&&b| b).count() as u64;
             self.score[j] += (0..frame.len())
                 .filter(|&i| m[i])
@@ -544,10 +780,90 @@ mod tests {
         let got = near(&f, &keys);
         for (i, &hit) in got.iter().enumerate() {
             let want = keys.iter().any(|&k| {
-                let (ks, kt) = ((k >> 32) as i64, (k & 0xffff_ffff) as i64);
+                let (kt, ks) = ((k >> 32) as i64, (k & 0xffff_ffff) as i64);
                 (ks - f.scan[i] as i64).abs() <= 3 && (kt - f.tof[i] as i64).abs() <= 2
             });
             assert_eq!(hit, want);
+        }
+    }
+
+    #[test]
+    fn kernel_matches_filter_on_sorted_frames_and_zero_intensity() {
+        for seed in 0..20 {
+            let mut f = frame(seed, 600, 50);
+            // Some zero-intensity points: touched but never occupied.
+            for i in (0..f.len()).step_by(7) {
+                f.intensity[i] = 0;
+            }
+            let fs = sorted_by_tof(&f);
+            for base in [
+                FilterParams::default(),
+                FilterParams {
+                    num_iterations: 4,
+                    min_window_intensity: 30,
+                    min_feature_intensity: 500,
+                    mz_half_width: 1,
+                    ..Default::default()
+                },
+            ] {
+                let masks = grid_keep_masks(&fs, &base);
+                for (j, (l, g)) in grid().into_iter().enumerate() {
+                    let p = FilterParams {
+                        min_feature_length: l,
+                        max_internal_gap: g,
+                        ..base
+                    };
+                    assert_eq!(masks[j], filter_iterated(&fs, &p), "seed {seed} L{l} g{g}");
+                }
+                let sp = support_params(&base);
+                let want: Vec<u64> = {
+                    let k = filter_iterated(&f, &sp);
+                    let mut v: Vec<u64> = (0..f.len())
+                        .filter(|&i| k[i])
+                        .map(|i| key(f.scan[i], f.tof[i]))
+                        .collect();
+                    v.sort_unstable();
+                    v.dedup();
+                    v
+                };
+                assert_eq!(support_keys(&[&f], &base), want, "seed {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn kernel_matches_filter_across_bitset_words() {
+        // Scans shifted over 64-bit word boundaries of the scan bitsets.
+        for seed in 0..10 {
+            for offset in [0u32, 30, 61, 100, 135] {
+                let mut f = frame(seed, 500, 50);
+                f.num_scans = 200;
+                for s in f.scan.iter_mut() {
+                    *s += offset;
+                }
+                for base in [
+                    FilterParams::default(),
+                    FilterParams {
+                        num_iterations: 3,
+                        min_window_intensity: 25,
+                        ..Default::default()
+                    },
+                ] {
+                    let masks = grid_keep_masks(&f, &base);
+                    for (j, (l, g)) in grid().into_iter().enumerate() {
+                        let p = FilterParams {
+                            min_feature_length: l,
+                            max_internal_gap: g,
+                            ..base
+                        };
+                        assert_eq!(
+                            masks[j],
+                            filter_iterated(&f, &p),
+                            "seed {seed} off {offset} L{l} g{g}"
+                        );
+                    }
+                }
+            }
         }
     }
 

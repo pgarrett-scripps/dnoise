@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dnoise_core::auto::{Sampling, Tally, sample_ms1, support_keys};
+use dnoise_core::auto::{Sampling, Tally, gap_keep_masks, sample_ms1, sorted_by_tof, support_keys};
 use rayon::prelude::*;
 
 use crate::frame::FlatFrame;
@@ -100,16 +100,26 @@ pub fn estimate_run_at(
         .positions
         .par_iter()
         .map(|&k| -> Result<Tally> {
-            let f = read(k)?;
-            let (a, b) = (read(k - 1)?, read(k + 1)?);
-            let (fa, fb) = (read(k - far)?, read(k + far)?);
-            let mut t = Tally::default();
-            t.add_frame(
-                &f,
-                &support_keys(&[&a, &b], base),
-                &support_keys(&[&fa, &fb], base),
-                base,
+            // Four similar-sized parts per sampled frame (two support key
+            // sets, two gaps of the grid), so idle threads can take parts of
+            // frames still running.
+            let support = |a: usize, b: usize| -> Result<Vec<u64>> {
+                Ok(support_keys(&[&read(a)?, &read(b)?], base))
+            };
+            let ((nk, fk), main) = rayon::join(
+                || rayon::join(|| support(k - 1, k + 1), || support(k - far, k + far)),
+                || -> Result<(FlatFrame, Vec<Vec<bool>>)> {
+                    let f = sorted_by_tof(&read(k)?);
+                    let (m2, m4) = rayon::join(
+                        || gap_keep_masks(&f, base, AUTO_GAPS[0]),
+                        || gap_keep_masks(&f, base, AUTO_GAPS[1]),
+                    );
+                    Ok((f, m2.into_iter().chain(m4).collect()))
+                },
             );
+            let (f, masks) = main?;
+            let mut t = Tally::default();
+            t.add_masks(&f, &nk?, &fk?, &masks);
             Ok(t)
         })
         .try_reduce(Tally::default, |a, b| Ok(a.merge(&b)))?;
