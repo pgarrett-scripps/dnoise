@@ -89,10 +89,11 @@ impl DnoiseApp {
     fn load_config(&mut self, path: &std::path::Path) {
         match dnoise::config::Config::load(path) {
             Ok(c) => {
-                self.settings.apply_config(&c);
+                let note = self.settings.apply_config(&c);
                 self.config_path = path.display().to_string();
                 self.log
                     .push(format!("loaded settings from {}", path.display()));
+                self.log.extend(note);
             }
             Err(e) => self.log.push(format!("load failed: {e}")),
         }

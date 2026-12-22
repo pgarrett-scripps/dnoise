@@ -41,6 +41,7 @@
 
 #![warn(missing_docs)]
 
+pub mod auto;
 pub mod average;
 pub mod box_centroid;
 pub mod convert;
@@ -51,6 +52,7 @@ pub mod error;
 pub mod filter;
 pub mod frame;
 pub mod halo;
+mod kernel;
 pub mod mobility;
 pub mod msms;
 pub mod neighbor;

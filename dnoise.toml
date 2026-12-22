@@ -10,6 +10,13 @@ mz_half_width = 3
 min_feature_length = 5
 # Max empty scans tolerated inside a feature.
 max_internal_gap = 2
+# Auto mode (experimental): choose the two settings above from the data. It
+# refuses to run next to an explicit length or gap, so remove both lines above
+# before setting auto = true here or passing --auto with this file.
+auto = false
+# Percent of the estimated repeated MS1 signal a setting must keep. Only valid
+# with auto on.
+# auto_limit = 90
 # Per-scan summed-intensity floor for occupancy.
 min_window_intensity = 0
 # Total summed-intensity floor for a kept feature.

@@ -20,8 +20,8 @@ dnoise <INPUT.d> --in-place [options]
 ```
 
 By default the source folder is never modified. A new `.d` is written with a rewritten
-`analysis.tdf_bin` (re-encoded as compression **type 2**) and an updated
-`analysis.tdf` (`Frames.TimsId/NumPeaks/MaxIntensity/SummedIntensities` and
+`analysis.tdf_bin` (compression **type 2**, where MS/MS frames that no stage
+changes keep their stored record) and an updated `analysis.tdf` (`Frames.TimsId/NumPeaks/MaxIntensity/SummedIntensities` and
 `GlobalMetadata.TimsCompressionType`). The leading reserved header that Bruker
 places before the first frame (the smallest `Frames.TimsId`, often 64 bytes) is
 copied verbatim and all rewritten offsets are shifted past it, so the output is
@@ -40,6 +40,8 @@ so binary offsets stay consistent.
 | `--min-window-intensity` | 0 | Per-scan summed-intensity floor for occupancy. |
 | `--min-feature-intensity` | 0 | Total summed-intensity floor for a kept feature. |
 | `--iterations` | 2 | Filter passes (each re-applies to prior survivors). |
+| `--auto` | off | Experimental: choose `--min-feature-length` and `--max-internal-gap` from the data (see README, Auto settings). Not combinable with either, also not from a config file. The estimate ignores the gates, the halo filter and every crop except retention time. |
+| `--auto-limit` | 90 | With `--auto` or `auto = true`: percent of the estimated repeated MS1 signal a setting must keep. |
 | `--no-halo` | (on) | Disable the horizontal-halo filter, which runs after the vertical filter and the MS1 gate (see below). |
 | `--halo-peak-fraction` | 0.10 | Drop a peak below this fraction of its off-column box-max. |
 | `--halo-mz-idx-half-width` | 80 | Reference-box half-width along TOF index. |
@@ -135,6 +137,8 @@ than making the window vary across the mass range.
 
 `dnoise input.d --in-place` processes and validates an owned temporary copy, then
 replaces the input. Existing output is preserved on processing errors or cancel.
+Ctrl-C stops cleanly with exit status 130. A second Ctrl-C quits at once and may
+leave the temporary folder behind.
 Installation failures restore the original or report its backup location.
 See [file safety and crash recovery](provenance.md#file-safety-and-recovery).
 

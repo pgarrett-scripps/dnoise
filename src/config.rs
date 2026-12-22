@@ -103,6 +103,13 @@ pub struct Config {
     pub threads: Option<usize>,
     pub frame_batch_size: Option<usize>,
     pub skip_validation: Option<bool>,
+    // Auto mode (opt-in). Consumed by `apply_auto`, which writes the chosen
+    // length and gap into this config; never serialized when unset, so default
+    // records are unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_limit: Option<f64>,
 }
 
 impl Config {
@@ -330,6 +337,18 @@ impl Config {
             return Err(DnoiseError::InvalidInput(
                 "frame_half_width and ms1_neighbor_radius disagree; use only ms1_neighbor_radius"
                     .into(),
+            ));
+        }
+        if self.auto == Some(true) {
+            return Err(DnoiseError::InvalidInput(
+                "auto mode must be applied before resolving (config::apply_auto); \
+                 the CLI and `dnoise batch` do this"
+                    .into(),
+            ));
+        }
+        if self.auto_limit.is_some() {
+            return Err(DnoiseError::InvalidInput(
+                "auto_limit / --auto-limit needs auto / --auto".into(),
             ));
         }
         let msms = self.denoise_msms.unwrap_or(false) || self.all_frames.unwrap_or(false);
@@ -568,6 +587,105 @@ impl Config {
             c.rt_max = crop.rt_max;
             c.min_intensity = crop.min_intensity;
             c.max_intensity = crop.max_intensity;
+        }
+        c
+    }
+}
+
+/// Apply auto mode to every config with `auto = true`: one setting for all of
+/// them (one dataset), estimated on their inputs. Writes the chosen
+/// `min_feature_length` and `max_internal_gap` into each config and clears its
+/// auto keys, so the config resolves and records like plain flags. Returns
+/// `None` when no config asks for auto. An explicit length or gap together with
+/// auto is an error, as are different limits or filter settings within the
+/// dataset. With `mz_ppm` the settings are the same when the ppm values are, and
+/// each run is estimated with the TOF width that is for its own calibration. A job whose input or config cannot be read is left out of the
+/// estimate with a warning; it gets the chosen setting and fails on its own when
+/// it runs. Each run is estimated in its config's own thread pool. `cancel`
+/// stops the estimate as [`crate::RunOptions::cancel`] stops a run.
+pub fn apply_auto(
+    jobs: &mut [(&Path, &mut Config)],
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> crate::Result<Option<crate::auto::AutoOutcome>> {
+    let auto: Vec<usize> = (0..jobs.len())
+        .filter(|&i| jobs[i].1.auto == Some(true))
+        .collect();
+    if auto.is_empty() {
+        return Ok(None);
+    }
+    let mut limit = None;
+    for &i in &auto {
+        let c = &jobs[i].1;
+        if c.min_feature_length.is_some() || c.max_internal_gap.is_some() {
+            return Err(DnoiseError::InvalidInput(
+                "auto chooses min_feature_length and max_internal_gap; do not set either with auto"
+                    .into(),
+            ));
+        }
+        let l = c.auto_limit.unwrap_or(crate::auto::DEFAULT_LIMIT);
+        if limit.is_some_and(|x| x != l) {
+            return Err(DnoiseError::InvalidInput(
+                "auto jobs in one batch must share auto_limit (one setting per dataset)".into(),
+            ));
+        }
+        limit = Some(l);
+    }
+    // The filter settings as configured: a ppm tolerance stays in ppm, because
+    // the TOF width it stands for depends on each run's calibration.
+    let mut shared = None;
+    let mut runs: Vec<(&Path, Config, ResolvedConfig)> = Vec::new();
+    let mut unreadable = Vec::new();
+    for &i in &auto {
+        let (input, c) = &jobs[i];
+        let plain = c.without_auto();
+        let r = match plain.resolve(input) {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!(input = %input.display(), "auto: run not estimated: {e}");
+                unreadable.push(input.to_path_buf());
+                continue;
+            }
+        };
+        let f = &r.filter;
+        let settings = (
+            plain.mz_ppm.map(|ppm| (ppm, plain.mz_ppm_ref)),
+            plain.mz_ppm.is_none().then_some(f.mz_half_width),
+            f.min_window_intensity,
+            f.min_feature_intensity,
+            f.num_iterations,
+        );
+        if shared.is_some_and(|s| s != settings) {
+            return Err(DnoiseError::InvalidInput(
+                "auto jobs in one batch must share the other filter settings".into(),
+            ));
+        }
+        shared = Some(settings);
+        runs.push((input, plain, r));
+    }
+    let inputs: Vec<&Path> = runs.iter().map(|r| r.0).collect();
+    let mut outcome = crate::auto::choose_for(&inputs, limit.unwrap(), |i| {
+        let (input, config, r) = &runs[i];
+        config.in_thread_pool(|| crate::auto::estimate_run(input, &r.filter, Some(&r.crop), cancel))
+    })?;
+    outcome.skipped.extend(unreadable);
+    for &i in &auto {
+        let c = &mut jobs[i].1;
+        c.min_feature_length = Some(outcome.choice.min_feature_length);
+        c.max_internal_gap = Some(outcome.choice.max_internal_gap);
+        c.auto = None;
+        c.auto_limit = None;
+    }
+    Ok(Some(outcome))
+}
+
+impl Config {
+    /// This config with auto mode not applied yet left out, so everything else
+    /// in it can be checked.
+    pub(crate) fn without_auto(&self) -> Config {
+        let mut c = self.clone();
+        if c.auto == Some(true) {
+            c.auto = None;
+            c.auto_limit = None;
         }
         c
     }

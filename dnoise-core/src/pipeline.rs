@@ -371,11 +371,7 @@ impl<'a> Denoiser<'a> {
     /// emitted empty and marked `cropped`. `None`, or bounds without RT, keep all.
     pub fn set_rt_crop(&mut self, crop: Option<&CropParams>) {
         self.rt_keep = match crop {
-            Some(cp) if cp.has_rt() => {
-                let lo = cp.rt_min.map(|m| m * 60.0).unwrap_or(f64::NEG_INFINITY);
-                let hi = cp.rt_max.map(|m| m * 60.0).unwrap_or(f64::INFINITY);
-                self.meta.iter().map(|m| m.rt >= lo && m.rt <= hi).collect()
-            }
+            Some(cp) if cp.has_rt() => self.meta.iter().map(|m| cp.contains_rt(m.rt)).collect(),
             _ => vec![true; self.meta.len()],
         };
     }
@@ -459,6 +455,35 @@ impl<'a> Denoiser<'a> {
         }
         let flat = read_frame(i)?;
         self.denoise_frame(i, &flat, read_frame, cancel)
+    }
+
+    /// Whether [`Self::process`] returns every point of frame `i` unchanged
+    /// because no stage acts on it, so a writer can copy the stored record
+    /// instead of encoding the points again.
+    pub fn leaves_unchanged(&self, i: usize) -> bool {
+        let Some(m) = self.meta.get(i) else {
+            return false;
+        };
+        if m.num_peaks == 0 || !self.rt_keep[i] || self.crop.is_some() {
+            return false;
+        }
+        if self.crop_only {
+            return true;
+        }
+        let s = &self.stages;
+        !m.is_ms1()
+            && !s.filter_all_frames
+            && s.denoise_msms.is_none()
+            && self.msms_keep.is_none()
+            && self.dia_msms.is_none()
+            && s.dia_window.is_none()
+            && s.dda_window.is_none()
+            // Smoothing and centroiding reach a fragment frame through these.
+            && self.dia_regions.is_none()
+            && self
+                .neighbors
+                .as_ref()
+                .is_none_or(|n| n.intervals(i).is_empty())
     }
 
     /// Denoise MS1 frame `i` from its decoded points. Errors when frame `i` is

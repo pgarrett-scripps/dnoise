@@ -6,6 +6,62 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Auto settings (experimental, opt-in): `--auto` and `--auto-limit PCT`
+  (config keys `auto`, `auto_limit`) choose `min_feature_length` and
+  `max_internal_gap` per dataset from the data. The estimate is the share of
+  MS1 intensity that repeats in the neighbouring MS1 frame (minus the same
+  measured about 40 s away) that each setting keeps, on 40 evenly spaced MS1
+  frames. It reads no search result. The chosen values are recorded as plain
+  settings. Identifications on DIA after auto mode are untested.
+- `dnoise-core`: new module `auto` (estimator, grid, choice rule) and
+  `CropParams::contains_rt`.
+- `dnoise`: new module `auto` and `config::apply_auto`.
+- `output::OutputClaim` and `denoise_claimed`: take an output's lock before
+  reading the input, for callers that choose settings from it first.
+- `batch::preflight_cancellable`: `preflight` with a cancellation token.
+- New dependency of the `cli` feature: `ctrlc`.
+
+### Changed
+- **Breaking for library users who build `config::Config` field by field**: it
+  gains the fields `auto` and `auto_limit`, so a struct literal needs them or
+  `..Default::default()`. They are never serialized when unset, so default output
+  and provenance are unchanged.
+- MS/MS frames that no stage changes keep their stored record instead of being
+  encoded again. They are still decoded, for the statistics and to find damage,
+  with and without `--skip-validation`. The same holds for every frame of a
+  crop-only run cropped by retention time alone. Points, metadata and statistics
+  are unchanged. The bytes of those records, `Frames.TimsId` and the size of
+  `analysis.tdf_bin` (`output_binary_bytes`) are not.
+- The streak filter (`filter_once`, `filter_iterated`) runs on a faster kernel,
+  shared with auto mode. The kept points are identical.
+- `dnoise-core`: new `Denoiser::leaves_unchanged`.
+- `dnoise batch` prints warnings on stderr (it printed none before). stdout
+  still carries only the result JSON.
+- GUI: loading a config with `auto = true` now says that the app does not
+  support auto mode and which length and gap it uses instead.
+
+### Fixed
+- **Two `--in-place` runs on one folder could denoise it twice.** A run read and
+  validated its input before it took the lock, so a second run started while the
+  first was still working could take the lock after it and denoise the result
+  again. Both reported success, and the original was gone. The lock is now taken
+  before anything reads the input, and the second run is refused at once. This
+  affects 0.4.0 to 0.7.0.
+- A run whose input folder is replaced while it reads it (by an in-place run, for
+  example) now fails instead of installing an output that could mix the two.
+- **Ctrl-C left the output lock and the temporary folder behind**, and the
+  rerun then failed with "cannot acquire output lock". The CLI and
+  `dnoise batch` now stop cleanly in every phase (auto estimate, validation,
+  copying, processing): temporary output and lock are removed, the input and
+  any existing output stay as they were, the exit status is 130, and a batch
+  does not start its next job. A second Ctrl-C quits at once.
+- A lock file left by a killed run no longer blocks the next one. The lock is
+  now held through the operating system on the open file, so it ends with the
+  process. Two live runs on one output are still refused. On a file system
+  without lock support an existing lock file still blocks. The check does not
+  see a 0.7.0 or older run that is still writing the same output.
+
 ## [0.7.0] - 2026-12-15
 
 ### Security

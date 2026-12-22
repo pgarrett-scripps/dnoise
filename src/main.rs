@@ -1,6 +1,7 @@
 //! dnoise CLI.
 
 mod commands;
+mod interrupt;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -48,6 +49,15 @@ struct Cli {
     /// Filter passes (each re-applies to the previous survivors).
     #[arg(long)]
     iterations: Option<usize>,
+    /// Auto mode (opt-in): choose --min-feature-length and --max-internal-gap
+    /// from the data. Keeps the fewest MS1 points that still keep --auto-limit
+    /// percent of the estimated real (repeated in time) MS1 signal. Cannot be
+    /// combined with an explicit length or gap.
+    #[arg(long)]
+    auto: bool,
+    /// Auto mode: percent of estimated real MS1 signal to keep [default: 90].
+    #[arg(long, value_name = "PCT")]
+    auto_limit: Option<f64>,
 
     /// MS1 support: previous/next compatible MS1 observations for the filtering
     /// decision only; native output intensities are preserved (0 = off).
@@ -389,11 +399,16 @@ fn init_logging(verbose: u8, quiet: bool) {
 
 use dnoise::config::Config as FileConfig;
 fn main() -> Result<()> {
-    if let Some(result) = commands::dispatch() {
-        return result;
-    }
+    let result = commands::dispatch().unwrap_or_else(denoise);
+    interrupt::exit_if_cancelled(&result);
+    result
+}
+
+/// The default command: denoise one acquisition.
+fn denoise() -> Result<()> {
     let cli = Cli::parse();
     init_logging(cli.verbose, cli.quiet);
+    let cancel = interrupt::install();
 
     let mut cfg = match &cli.config {
         Some(path) => FileConfig::load(path).map_err(anyhow::Error::msg)?,
@@ -621,11 +636,12 @@ fn main() -> Result<()> {
     if cli.no_halo {
         cfg.halo = Some(false);
     }
-    let resolved = cfg.resolve(&cli.input)?;
-    let params = resolved.filter;
-    let crop = resolved.crop;
-    let crop_only = resolved.crop_only;
-    let stages = resolved.stages();
+    if cli.auto {
+        cfg.auto = Some(true);
+    }
+    if let Some(value) = cli.auto_limit {
+        cfg.auto_limit = Some(value);
+    }
     // Dry-run / sampling / report.
     let dry_run = cli.dry_run;
     if dry_run && cli.in_place {
@@ -665,13 +681,46 @@ fn main() -> Result<()> {
     // Explicit in-place mode authorizes replacing the original after validation.
     let force = cli.force || cli.in_place;
 
+    if let Some(report) = &cli.report {
+        // An existing report is refused before anything inspects it.
+        if report.exists() {
+            anyhow::bail!("report already exists: {}", report.display());
+        }
+        dnoise::output::check_disjoint(&cli.input, report)?;
+        if !dry_run {
+            dnoise::output::check_disjoint(&out_path, report)?;
+        }
+    }
+    // Claim the output before anything reads the input: a second run on the same
+    // folder is refused now, not after it read what the first one is replacing.
+    let claim = if dry_run {
+        None
+    } else if cli.in_place {
+        Some(dnoise::output::OutputClaim::in_place(&cli.input)?)
+    } else {
+        Some(dnoise::output::OutputClaim::new(
+            &cli.input, &out_path, force,
+        )?)
+    };
+    if cfg.auto == Some(true) {
+        // Refuse a broken input now rather than after the estimate.
+        dnoise::validation::inspect(&cli.input, false)?;
+    }
+    let auto_outcome =
+        dnoise::config::apply_auto(&mut [(cli.input.as_path(), &mut cfg)], Some(cancel))?;
+    let resolved = cfg.resolve(&cli.input)?;
+    let params = resolved.filter;
+    let crop = resolved.crop;
+    let crop_only = resolved.crop_only;
+    let stages = resolved.stages();
+
     let options = RunOptions {
         force,
         dry_run,
         crop: (!crop.is_empty()).then_some(&crop),
         crop_only,
         sample,
-        cancel: None,
+        cancel: Some(cancel),
         frame_batch_size: cfg.frame_batch_size,
         skip_validation: cfg.skip_validation.unwrap_or(false),
     };
@@ -686,16 +735,6 @@ fn main() -> Result<()> {
         pb.set_style(ProgressStyle::with_template("{bar:40} {pos}/{len} frames").unwrap());
     } else {
         pb.set_draw_target(ProgressDrawTarget::hidden());
-    }
-    if let Some(report) = &cli.report {
-        // An existing report is refused before anything inspects it.
-        if report.exists() {
-            anyhow::bail!("report already exists: {}", report.display());
-        }
-        dnoise::output::check_disjoint(&cli.input, report)?;
-        if !dry_run {
-            dnoise::output::check_disjoint(&out_path, report)?;
-        }
     }
     if dnoise::provenance::read(&cli.input)?.is_some() {
         tracing::warn!("input has dnoise history; this run processes already modified data");
@@ -719,14 +758,11 @@ fn main() -> Result<()> {
             }
         }
     };
-    let stats = cfg.in_thread_pool(|| {
-        if cli.in_place {
-            dnoise::denoise_in_place(&cli.input, &params, &stages, &options, progress)
-        } else {
-            dnoise::denoise_with_options(
-                &cli.input, &out_path, &params, &stages, &options, progress,
-            )
-        }
+    let stats = cfg.in_thread_pool(|| match claim {
+        Some(claim) => dnoise::denoise_claimed(claim, &params, &stages, &options, progress),
+        None => dnoise::denoise_with_options(
+            &cli.input, &out_path, &params, &stages, &options, progress,
+        ),
     })?;
     pb.finish_and_clear();
     let elapsed = start.elapsed();
@@ -739,7 +775,10 @@ fn main() -> Result<()> {
     // Optional JSON report: the effective config plus the reduction stats, for
     // parameter sweeps and provenance. Written for both real and dry runs.
     if let Some(path) = &cli.report {
-        let report = dnoise::provenance::report(&cli.input, &params, &stages, &options, &stats);
+        let mut report = dnoise::provenance::report(&cli.input, &params, &stages, &options, &stats);
+        if let Some(outcome) = &auto_outcome {
+            report["auto"] = serde_json::to_value(outcome)?;
+        }
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()
             .write(true)

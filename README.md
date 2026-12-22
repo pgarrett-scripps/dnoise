@@ -15,12 +15,14 @@ that stays drop-in compatible with the Bruker SDK and existing search tools.
 
 Across 72 ddaPASEF + diaPASEF benchmark runs: **35-53% smaller** native
 binaries, LFQ accuracy preserved, and at most a 2.3% change in
-identifications. All of those runs used the same default parameters with no
-per-run tuning. They come from one instrument and two gradients, though, so
-other instruments and sample types are untested. Validate on your own data
-before committing: `--dry-run` reports the reduction without writing
-anything. MS1-only mode (the default) preserves MS/MS spectra; validate downstream
-identification and quantification results for your workflow.
+identifications. Those numbers were measured with **v0.4.0** at its defaults,
+with no per-run tuning. The defaults changed in 0.5.0
+([what differs](#defaults-and-the-benchmarked-configuration)), and the 72 runs
+have not been repeated with them. They come from one instrument and two
+gradients, though, so other instruments and sample types are untested. Validate
+on your own data before committing: `--dry-run` reports the reduction without
+writing anything. MS1-only mode (the default) preserves MS/MS spectra.
+Validate downstream identification and quantification results for your workflow.
 
 ## Install
 
@@ -33,8 +35,7 @@ Or download a prebuilt binary (CLI + GUI, Linux/macOS/Windows) from the
 
 ## Usage
 
-The defaults are the configuration benchmarked in the paper, so no flags are
-needed:
+No flags are needed:
 
 ```bash
 dnoise input.d output.d
@@ -82,7 +83,7 @@ without the CLI's dependencies:
 
 ```toml
 [dependencies]
-dnoise = { version = "0.3", default-features = false }
+dnoise = { version = "0.7", default-features = false }
 ```
 
 ```rust,no_run
@@ -120,6 +121,51 @@ informs filtering: output retains native points and intensities unless optional
 smoothing/centroiding is enabled. Quantitative accuracy remains unvalidated.
 See [neighbor options, boundaries, and validation](docs/neighbors.md).
 
+## Auto settings (experimental)
+
+`--auto` chooses `--min-feature-length` and `--max-internal-gap` from the data
+instead of using the fixed defaults:
+
+```bash
+dnoise input.d output.d --auto                 # limit 90
+dnoise input.d output.d --auto --auto-limit 85
+```
+
+What it measures: on 40 MS1 frames spaced evenly over the run, a point counts as
+supported when a point of a loose streak (length 3, gap 4) sits within 3 scans
+and 2 TOF indices of it in the previous or next MS1 frame. The same test against
+MS1 frames about 40 s away gives the rate of chance support. Supported minus
+chance-supported intensity estimates the real, repeated MS1 signal. For each
+setting on the grid (length 2, 3, 4, 5, 6, 8, 10, 12 by gap 2, 4) auto mode
+computes the share of that estimate the setting keeps, and picks the setting that
+keeps the fewest points while keeping at least the limit (default 90%). If no
+setting reaches it, the one with the highest estimate is used. No precursor
+table or search result is read, so DDA and DIA runs are treated the same.
+
+- **One setting per dataset.** In `dnoise batch`, every job with
+  `"auto": true` shares one setting: the fewest mean kept points among settings
+  that reach the limit in every run (else the highest worst-run estimate). Those
+  jobs must share `auto_limit` and the other filter settings. With `mz_ppm` each
+  run is estimated with the TOF width of its own calibration.
+- **Reproducible with plain flags.** The chosen length and gap are written to
+  `dnoise.config.toml` and `dnoise.provenance.json` like any explicit setting,
+  and logged with every run's estimates. `--report` adds an `auto` section.
+- **Conflicts and fallbacks.** An explicit length or gap together with `--auto`
+  is an error, so remove both from a config file (the example
+  [dnoise.toml](dnoise.toml) sets them) before turning auto on. A run that
+  cannot be read, has too few MS1 frames or no repeated MS1 signal is left out of
+  the estimate with a warning. If no run can be estimated, the defaults are used.
+- **Validation.** Checked against precursor positions on DDA and DIA runs, and
+  against Sage identifications and label-free quantification on DDA runs only.
+  Identifications on DIA after auto mode are untested. Scripts and results are on
+  the [results/auto-mode](https://github.com/pgarrett-scripps/dnoise/tree/results/auto-mode/experiments)
+  branch.
+- **What the estimate covers.** The streak filter only. The MS1 gates, the halo
+  filter and any m/z, mobility or intensity crop are not part of it. With a
+  retention-time crop only frames inside it are sampled.
+
+Config-file keys: `auto = true`, `auto_limit = 90`.
+
 ## Compatibility
 
 Type-2 synchro-PASEF, midia-PASEF, and Slice-PASEF examples are supported through
@@ -138,6 +184,24 @@ dnoise reads compression **type 2** `.d` input and always
 writes type 2, byte-layout compatible with the Bruker SDK / `timsdata` DLL.
 Validate any output with
 `cargo run --release --example validate -- <PATH.d>`.
+
+## Defaults and the benchmarked configuration
+
+The streak filter defaults are the ones benchmarked in the paper. The other MS1
+defaults changed in 0.5.0, so the current version keeps a slightly different set
+of points than the benchmarked v0.4.0:
+
+| | v0.4.0 (benchmarked) | 0.5.0 and later |
+|---|---|---|
+| Halo `peak_fraction` | 0.15 | 0.10 |
+| MS1 gate pads (each side) | none | 3 Th and 0.015 1/K0 |
+| MS1 stage order | streak, halo, gate | streak, gate, halo |
+| Extent of a feature kept by a gate | up to 0.1 1/K0 beyond its inside points | whole feature |
+
+The first two can be set back with `--halo-peak-fraction 0.15
+--ms1-polygon-mz-pad 0 --ms1-polygon-im-pad 0 --dia-ms1-mz-pad 0
+--dia-ms1-im-pad 0`. The last two cannot, so use v0.4.0 for the exact benchmarked
+output.
 
 ## Reproducing the paper
 

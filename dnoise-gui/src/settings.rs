@@ -333,9 +333,15 @@ impl Settings {
 
     /// Apply a loaded [`Config`] onto the advanced knobs. Keys present override;
     /// absent keys leave the field unchanged (crop fields, being authoritative, are
-    /// cleared when the key is absent).
-    pub fn apply_config(&mut self, c: &Config) {
+    /// cleared when the key is absent). Returns a message for the user when the
+    /// config asks for something the app does not do.
+    #[must_use]
+    pub fn apply_config(&mut self, c: &Config) -> Option<String> {
         self.loaded_config = c.clone();
+        // Auto mode is command-line only: drop it here, or every run and save
+        // would carry it next to the explicit length and gap below.
+        self.loaded_config.auto = None;
+        self.loaded_config.auto_limit = None;
         if let Some(v) = c.mz_ppm {
             self.use_ppm = true;
             self.mz_ppm = v;
@@ -394,6 +400,13 @@ impl Settings {
         self.min_intensity = opt_str(c.min_intensity);
         self.max_intensity = opt_str(c.max_intensity);
         self.crop_only = c.crop_only.unwrap_or(false);
+        (c.auto == Some(true)).then(|| {
+            format!(
+                "Warning: this config sets auto = true, which only the command line supports. \
+                 The app uses the settings shown: min feature length {}, max internal gap {}.",
+                self.min_feature_length, self.max_internal_gap
+            )
+        })
     }
 
     /// Compute the output `.d` path for one input, or a user-facing error string.
@@ -515,7 +528,7 @@ mod tests {
 
         let c = s.to_config();
         let mut s2 = Settings::default();
-        s2.apply_config(&c);
+        assert_eq!(s2.apply_config(&c), None);
 
         assert_eq!(s2.min_feature_length, 8);
         assert!(s2.use_ppm);
@@ -525,6 +538,21 @@ mod tests {
         assert!(s2.ms1_polygon);
         assert!(s2.crop_only);
         assert_eq!(s2.checked_config().unwrap().skip_validation, Some(true));
+    }
+
+    #[test]
+    fn auto_config_is_reported_and_replaced_by_the_shown_settings() {
+        let mut s = Settings::default();
+        let c = Config {
+            auto: Some(true),
+            auto_limit: Some(85.0),
+            ..Config::default()
+        };
+        let note = s.apply_config(&c).unwrap();
+        assert!(note.contains("auto = true"), "{note}");
+        let saved = s.checked_config().unwrap();
+        assert_eq!((saved.auto, saved.auto_limit), (None, None));
+        assert_eq!(saved.min_feature_length, Some(5));
     }
 
     #[test]

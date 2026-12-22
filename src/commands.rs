@@ -51,6 +51,9 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                 validate,
                 report,
             } => {
+                // Warnings only: stdout carries the result JSON.
+                crate::init_logging(0, true);
+                let cancel = crate::interrupt::install();
                 let mut batch = dnoise::batch::Manifest::load(&manifest)?;
                 for job in &mut batch.jobs {
                     if skip_validation {
@@ -60,7 +63,7 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                     }
                 }
                 if !dry_run {
-                    dnoise::batch::preflight(&batch.jobs, force)?;
+                    dnoise::batch::preflight_cancellable(&batch.jobs, force, Some(cancel))?;
                 }
                 if let Some(path) = &report {
                     // An existing report is refused before anything inspects it.
@@ -73,10 +76,22 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                         dnoise::output::check_disjoint(&job.output, path)?;
                     }
                 }
+                // Auto jobs form one dataset: one setting for all of them.
+                let auto_outcome = {
+                    let mut jobs: Vec<(&std::path::Path, &mut dnoise::config::Config)> = batch
+                        .jobs
+                        .iter_mut()
+                        .map(|j| (j.input.as_path(), &mut j.config))
+                        .collect();
+                    dnoise::config::apply_auto(&mut jobs, Some(cancel))?
+                };
                 let mut results = Vec::new();
                 let mut failures = 0;
                 for job in &batch.jobs {
                     let result = (|| -> anyhow::Result<serde_json::Value> {
+                        if crate::interrupt::requested() {
+                            anyhow::bail!("not started: interrupted");
+                        }
                         let resolved = job.config.resolve(&job.input)?;
                         let stages = resolved.stages();
                         let options = dnoise::RunOptions {
@@ -86,6 +101,7 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                             crop_only: resolved.crop_only,
                             frame_batch_size: job.config.frame_batch_size,
                             skip_validation: job.config.skip_validation.unwrap_or(false),
+                            cancel: Some(cancel),
                             ..Default::default()
                         };
                         let stats = job.config.in_thread_pool(|| {
@@ -111,8 +127,11 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                         Err(e)=>{failures+=1;results.push(serde_json::json!({"input":job.input,"output":job.output,"success":false,"error":e.to_string()}));}
                     }
                 }
-                let result =
+                let mut result =
                     serde_json::json!({"schema_version":1,"failures":failures,"jobs":results});
+                if let Some(outcome) = &auto_outcome {
+                    result["auto"] = serde_json::to_value(outcome)?;
+                }
                 let json = serde_json::to_string_pretty(&result)?;
                 if let Some(path) = report {
                     use std::io::Write;
@@ -123,6 +142,9 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                     file.write_all(json.as_bytes())?;
                 }
                 println!("{json}");
+                if failures > 0 && crate::interrupt::requested() {
+                    return Err(dnoise::DnoiseError::Cancelled.into());
+                }
                 if failures > 0 {
                     anyhow::bail!("{failures} batch job(s) failed; see results");
                 }
