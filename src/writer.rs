@@ -9,6 +9,7 @@ use crate::frame::FlatFrame;
 use crate::mobility::{self, MobilityScale, ScanToMobility};
 use crate::msms::build_msms_keep;
 use crate::neighbor;
+use crate::output::{OutputClaim, OutputTransaction};
 use crate::params::{CropParams, DiaMs1WindowParams, FilterParams, Ms1PolygonParams, Stages};
 use crate::polygon::PolygonGate;
 use crate::provenance::NeighborUsage;
@@ -186,7 +187,18 @@ pub fn denoise_with_options<F: FnMut(Progress)>(
     options: &RunOptions,
     progress: F,
 ) -> Result<DenoiseStats> {
-    execute(input, output, params, stages, options, progress, false)
+    crate::validation::parameters(params, stages, options)?;
+    if options.dry_run {
+        let started = std::time::Instant::now();
+        check_cancel(options.cancel)?;
+        crate::validation::inspect_cancellable(input, !options.skip_validation, options.cancel)?;
+        crate::provenance::read(input)?;
+        let mut stats = run(input, output, params, stages, options, progress)?;
+        stats.elapsed_seconds = started.elapsed().as_secs_f64();
+        return Ok(stats);
+    }
+    let claim = OutputClaim::new(input, output, options.force)?;
+    denoise_claimed(claim, params, stages, options, progress)
 }
 
 /// Replace an input only after successfully processing and validating a temporary copy.
@@ -198,52 +210,49 @@ pub fn denoise_in_place<F: FnMut(Progress)>(
     options: &RunOptions,
     progress: F,
 ) -> Result<DenoiseStats> {
+    crate::validation::parameters(params, stages, options)?;
     if options.dry_run {
         return Err(DnoiseError::InvalidInput(
             "in-place cannot be a dry run".into(),
         ));
     }
-    execute(input, input, params, stages, options, progress, true)
+    let claim = OutputClaim::in_place(input)?;
+    denoise_claimed(claim, params, stages, options, progress)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn execute<F: FnMut(Progress)>(
-    input: &Path,
-    output: &Path,
+/// Denoise into an output claimed beforehand, for a caller that reads the input
+/// before the run (to choose settings from it, say). The claim fixes the input,
+/// the output and whether it may be replaced, so [`RunOptions::force`] is not
+/// read. A dry run needs no claim and is refused.
+pub fn denoise_claimed<F: FnMut(Progress)>(
+    claim: OutputClaim,
     params: &FilterParams,
     stages: &Stages,
     options: &RunOptions,
     progress: F,
-    in_place: bool,
 ) -> Result<DenoiseStats> {
     let started = std::time::Instant::now();
     crate::validation::parameters(params, stages, options)?;
-    if !options.dry_run && !in_place {
-        crate::output::check_disjoint(input, output)?;
+    if options.dry_run {
+        return Err(DnoiseError::InvalidInput(
+            "a dry run writes no output to claim".into(),
+        ));
     }
-    if options.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Err(DnoiseError::Cancelled);
-    }
+    check_cancel(options.cancel)?;
+    let input = claim.input().to_owned();
+    let input = input.as_path();
+    // Everything below reads the input under the output's lock.
     crate::validation::inspect_cancellable(input, !options.skip_validation, options.cancel)?;
     crate::provenance::read(input)?;
-    if options.dry_run {
-        let mut stats = run(input, output, params, stages, options, progress)?;
-        stats.elapsed_seconds = started.elapsed().as_secs_f64();
-        return Ok(stats);
-    }
-    let tx = crate::output::OutputTransaction::begin(
-        input,
-        output,
-        options.force || in_place,
-        in_place,
-    )?;
+    let (tx, seen) = OutputTransaction::begin(claim)?;
     let mut stats = run(input, tx.path(), params, stages, options, progress)?;
     crate::validation::inspect_cancellable(tx.path(), !options.skip_validation, options.cancel)?;
-    if options.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Err(DnoiseError::Cancelled);
-    }
+    check_cancel(options.cancel)?;
     stats.elapsed_seconds = started.elapsed().as_secs_f64();
     crate::provenance::write(input, tx.path(), params, stages, options, &stats)?;
+    // A run on another output may have replaced this input meanwhile, and its
+    // tables and frames could then be of two different acquisitions.
+    seen.check()?;
     // Last chance to stop: the install itself always runs to its end.
     check_cancel(options.cancel)?;
     tx.commit()?;

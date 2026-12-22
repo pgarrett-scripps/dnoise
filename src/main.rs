@@ -56,7 +56,7 @@ struct Cli {
     #[arg(long)]
     auto: bool,
     /// Auto mode: percent of estimated real MS1 signal to keep [default: 90].
-    #[arg(long, value_name = "PCT", requires = "auto")]
+    #[arg(long, value_name = "PCT")]
     auto_limit: Option<f64>,
 
     /// MS1 support: previous/next compatible MS1 observations for the filtering
@@ -691,22 +691,23 @@ fn denoise() -> Result<()> {
             dnoise::output::check_disjoint(&out_path, report)?;
         }
     }
-    // The estimate reads frames for seconds, so everything that can already be
-    // refused is refused before it.
-    if cfg.auto == Some(true) && !dry_run && !cli.in_place {
-        let job = dnoise::batch::Job {
-            input: cli.input.clone(),
-            output: out_path.clone(),
-            config: cfg.clone(),
-        };
-        dnoise::batch::preflight_cancellable(&[job], force, Some(cancel))?;
-    }
-    let auto_outcome = {
-        let pool = cfg.clone();
-        pool.in_thread_pool(|| {
-            dnoise::config::apply_auto(&mut [(cli.input.as_path(), &mut cfg)], Some(cancel))
-        })?
+    // Claim the output before anything reads the input: a second run on the same
+    // folder is refused now, not after it read what the first one is replacing.
+    let claim = if dry_run {
+        None
+    } else if cli.in_place {
+        Some(dnoise::output::OutputClaim::in_place(&cli.input)?)
+    } else {
+        Some(dnoise::output::OutputClaim::new(
+            &cli.input, &out_path, force,
+        )?)
     };
+    if cfg.auto == Some(true) {
+        // Refuse a broken input now rather than after the estimate.
+        dnoise::validation::inspect(&cli.input, false)?;
+    }
+    let auto_outcome =
+        dnoise::config::apply_auto(&mut [(cli.input.as_path(), &mut cfg)], Some(cancel))?;
     let resolved = cfg.resolve(&cli.input)?;
     let params = resolved.filter;
     let crop = resolved.crop;
@@ -757,14 +758,11 @@ fn denoise() -> Result<()> {
             }
         }
     };
-    let stats = cfg.in_thread_pool(|| {
-        if cli.in_place {
-            dnoise::denoise_in_place(&cli.input, &params, &stages, &options, progress)
-        } else {
-            dnoise::denoise_with_options(
-                &cli.input, &out_path, &params, &stages, &options, progress,
-            )
-        }
+    let stats = cfg.in_thread_pool(|| match claim {
+        Some(claim) => dnoise::denoise_claimed(claim, &params, &stages, &options, progress),
+        None => dnoise::denoise_with_options(
+            &cli.input, &out_path, &params, &stages, &options, progress,
+        ),
     })?;
     pb.finish_and_clear();
     let elapsed = start.elapsed();

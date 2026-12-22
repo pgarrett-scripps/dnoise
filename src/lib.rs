@@ -71,7 +71,7 @@ pub use params::{
 };
 pub use writer::{
     Calibration, DenoiseStats, Progress, RunContext, RunOptions, SampleSpec, denoise,
-    denoise_in_place, denoise_with_options, denoise_with_progress,
+    denoise_claimed, denoise_in_place, denoise_with_options, denoise_with_progress,
 };
 
 // Low-level building blocks.

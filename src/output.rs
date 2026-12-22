@@ -57,6 +57,13 @@ pub fn check_disjoint(input: &Path, output: &Path) -> Result<()> {
     check_not_aliased(&a, &b)
 }
 
+/// What [`identity`] compares.
+#[cfg(unix)]
+type Identity = (u64, u64);
+/// What [`identity`] compares.
+#[cfg(not(unix))]
+type Identity = same_file::Handle;
+
 /// Identity of an existing file or directory, independent of the path used to
 /// reach it. `None` when the path does not exist.
 ///
@@ -66,7 +73,7 @@ pub fn check_disjoint(input: &Path, output: &Path) -> Result<()> {
 /// a directory skip the check. Elsewhere it is the open handle's volume serial
 /// number and file index.
 #[cfg(unix)]
-fn identity(path: &Path) -> Result<Option<(u64, u64)>> {
+fn identity(path: &Path) -> Result<Option<Identity>> {
     use std::os::unix::fs::MetadataExt;
     match fs::metadata(path) {
         Ok(meta) => Ok(Some((meta.dev(), meta.ino()))),
@@ -79,7 +86,7 @@ fn identity(path: &Path) -> Result<Option<(u64, u64)>> {
 }
 
 #[cfg(not(unix))]
-fn identity(path: &Path) -> Result<Option<same_file::Handle>> {
+fn identity(path: &Path) -> Result<Option<Identity>> {
     match same_file::Handle::from_path(path) {
         Ok(handle) => Ok(Some(handle)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -148,6 +155,75 @@ pub(crate) fn check_replaceable(destination: &Path) -> Result<()> {
 /// folder worth keeping.
 const SHELL_METADATA: [&str; 3] = [".DS_Store", "desktop.ini", "Thumbs.db"];
 
+/// The right to write one output, held from before the input is read until the
+/// result is installed or the claim is dropped.
+///
+/// Claiming checks the paths and takes the output's lock. A second run on the
+/// same output is refused from then on. That matters most in place: a run that
+/// took the lock only after reading its input could wait out another in-place
+/// run and then denoise the result a second time. Claim first, then do any work
+/// that reads the input, then pass the claim to
+/// [`crate::denoise_claimed`].
+pub struct OutputClaim {
+    destination: PathBuf,
+    /// Dropping it releases the output.
+    _lock: OutputLock,
+    overwrite: bool,
+    in_place: bool,
+    seen: SeenInput,
+}
+
+/// The input folder itself, not just its path, as it was at the claim.
+pub(crate) struct SeenInput {
+    path: PathBuf,
+    identity: Option<Identity>,
+}
+
+impl SeenInput {
+    /// Fail when the path no longer names that folder: another program or run
+    /// replaced it while this one was reading it.
+    pub(crate) fn check(self) -> Result<()> {
+        if identity(&self.path)? != self.identity {
+            return Err(DnoiseError::InvalidInput(format!(
+                "the input was replaced while this run was reading it: {}",
+                self.path.display()
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Debug for OutputClaim {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OutputClaim")
+            .field("input", &self.seen.path)
+            .field("destination", &self.destination)
+            .field("overwrite", &self.overwrite)
+            .finish_non_exhaustive()
+    }
+}
+
+impl OutputClaim {
+    /// Claim `output` for a run that reads `input`. `overwrite` permits
+    /// replacing an existing `.d` folder.
+    pub fn new(input: &Path, output: &Path, overwrite: bool) -> Result<Self> {
+        check_disjoint(input, output)?;
+        Self::acquire(input, output, overwrite, false)
+    }
+
+    /// Claim `input` to be replaced by its own result.
+    pub fn in_place(input: &Path) -> Result<Self> {
+        if !input.join("analysis.tdf").is_file() {
+            return Err(DnoiseError::NotADotD(input.to_owned()));
+        }
+        Self::acquire(input, input, true, true)
+    }
+
+    pub(crate) fn input(&self) -> &Path {
+        &self.seen.path
+    }
+}
+
 pub(crate) struct OutputTransaction {
     staging: TempDir,
     destination: PathBuf,
@@ -161,16 +237,8 @@ pub(crate) struct OutputTransaction {
     guarded_input: Option<PathBuf>,
 }
 
-impl OutputTransaction {
-    pub(crate) fn begin(
-        input: &Path,
-        output: &Path,
-        overwrite: bool,
-        in_place: bool,
-    ) -> Result<Self> {
-        if !in_place {
-            check_disjoint(input, output)?;
-        }
+impl OutputClaim {
+    fn acquire(input: &Path, output: &Path, overwrite: bool, in_place: bool) -> Result<Self> {
         let destination = resolved_path(output)?;
         if destination.exists() && !overwrite {
             return Err(DnoiseError::OutputExists(destination));
@@ -200,18 +268,42 @@ impl OutputTransaction {
         lock_name.push(".dnoise-lock");
         let lock = parent.join(lock_name);
         let lock = OutputLock::acquire(lock)?;
-        let staging = Builder::new().prefix(".dnoise-stage-").tempdir_in(parent)?;
+        // Another run may have installed this output between the check above and
+        // the lock.
+        if destination.exists() && !overwrite {
+            return Err(DnoiseError::OutputExists(destination));
+        }
         Ok(Self {
-            staging,
+            seen: SeenInput {
+                path: input.to_owned(),
+                identity: identity(input)?,
+            },
             destination,
             _lock: lock,
             overwrite,
-            guarded_input: if in_place {
-                None
-            } else {
-                Some(resolved_path(input)?)
-            },
+            in_place,
         })
+    }
+}
+
+impl OutputTransaction {
+    /// Open the temporary folder the claimed output is written to.
+    pub(crate) fn begin(claim: OutputClaim) -> Result<(Self, SeenInput)> {
+        let parent = claim.destination.parent().expect("checked by the claim");
+        let staging = Builder::new().prefix(".dnoise-stage-").tempdir_in(parent)?;
+        let guarded_input = if claim.in_place {
+            None
+        } else {
+            Some(resolved_path(&claim.seen.path)?)
+        };
+        let tx = Self {
+            staging,
+            destination: claim.destination,
+            _lock: claim._lock,
+            overwrite: claim.overwrite,
+            guarded_input,
+        };
+        Ok((tx, claim.seen))
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -273,6 +365,9 @@ impl OutputTransaction {
     }
 }
 
+/// Looks at the lock path before giving up, 5 ms apart.
+const LOCK_ATTEMPTS: usize = 40;
+
 /// One run per output. The operating system holds the lock on the open file
 /// and drops it when the process ends, however it ends, so a lock file left by
 /// a killed run does not block the next one.
@@ -289,7 +384,13 @@ impl OutputLock {
                 path.display()
             ))
         };
-        loop {
+        // Finding the file gone or replaced means another run just finished, so
+        // look again, but not forever: something that is not a lock (a dangling
+        // link, say) can look like that every time.
+        for attempt in 0..LOCK_ATTEMPTS {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
             let open = OpenOptions::new().write(true).create_new(true).open(&path);
             let (file, created) = match open {
                 Ok(file) => (file, true),
@@ -334,6 +435,10 @@ impl OutputLock {
             }
             return Ok(Self { path, _file: file });
         }
+        Err(refuse(
+            &"something is at that path but it cannot be opened as a lock file; inspect it and \
+              any .dnoise-stage-* or .dnoise-backup-* folder beside it, then remove it",
+        ))
     }
 }
 
@@ -361,6 +466,9 @@ fn is_file_at(file: &File, path: &Path) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn begin(input: &Path, output: &Path) -> Result<OutputTransaction> {
+        OutputTransaction::begin(OutputClaim::new(input, output, true)?).map(|(tx, _)| tx)
+    }
     fn setup() -> (TempDir, PathBuf, PathBuf) {
         let root = tempfile::tempdir().unwrap();
         let input = root.path().join("input.d");
@@ -398,14 +506,14 @@ mod tests {
     #[test]
     fn failed_run_preserves_output_and_releases_lock() {
         let (_root, input, output) = setup();
-        let tx = OutputTransaction::begin(&input, &output, true, false).unwrap();
+        let tx = begin(&input, &output).unwrap();
         fs::write(tx.path().join("partial"), b"partial").unwrap();
-        assert!(OutputTransaction::begin(&input, &output, true, false).is_err());
+        assert!(begin(&input, &output).is_err());
         let staging = tx.path().to_owned();
         drop(tx);
         assert!(!staging.exists());
         assert_eq!(fs::read(output.join("original")).unwrap(), b"keep");
-        assert!(OutputTransaction::begin(&input, &output, true, false).is_ok());
+        assert!(begin(&input, &output).is_ok());
     }
     /// A killed run leaves its lock file behind but not the lock.
     #[test]
@@ -413,10 +521,8 @@ mod tests {
         let (root, input, output) = setup();
         let lock = root.path().join("output.d.dnoise-lock");
         fs::write(&lock, b"").unwrap();
-        let tx = OutputTransaction::begin(&input, &output, true, false).unwrap();
-        let error = OutputTransaction::begin(&input, &output, true, false)
-            .err()
-            .unwrap();
+        let tx = begin(&input, &output).unwrap();
+        let error = begin(&input, &output).err().unwrap();
         assert!(error.to_string().contains("another dnoise run"), "{error}");
         // The refused run must not take the live run's lock file with it.
         assert!(lock.exists());
@@ -451,10 +557,35 @@ mod tests {
         assert!(!path.exists());
     }
 
+    /// Not a lock file, and never one: refuse instead of looking forever.
+    #[cfg(unix)]
+    #[test]
+    fn dangling_link_at_the_lock_path_is_refused() {
+        let (root, input, output) = setup();
+        let lock = root.path().join("output.d.dnoise-lock");
+        std::os::unix::fs::symlink(root.path().join("nowhere"), &lock).unwrap();
+        let error = begin(&input, &output).err().unwrap();
+        assert!(error.to_string().contains("then remove it"), "{error}");
+        fs::remove_file(&lock).unwrap();
+        assert!(begin(&input, &output).is_ok());
+    }
+
+    #[test]
+    fn claim_notices_a_replaced_input() {
+        let (root, input, output) = setup();
+        let seen = || OutputClaim::new(&input, &output, true).unwrap().seen;
+        seen().check().unwrap();
+        let (gone, replaced) = (seen(), seen());
+        fs::rename(&input, root.path().join("moved")).unwrap();
+        assert!(gone.check().is_err());
+        fs::create_dir(&input).unwrap();
+        assert!(replaced.check().is_err());
+    }
+
     #[test]
     fn failed_install_restores_original() {
         let (_root, input, output) = setup();
-        let tx = OutputTransaction::begin(&input, &output, true, false).unwrap();
+        let tx = begin(&input, &output).unwrap();
         let stage = tx.path().to_owned();
         let result = tx.commit_with(|a, b| {
             if a == stage {
@@ -469,7 +600,7 @@ mod tests {
     #[test]
     fn failed_restore_keeps_backup_and_reports_location() {
         let (root, input, output) = setup();
-        let tx = OutputTransaction::begin(&input, &output, true, false).unwrap();
+        let tx = begin(&input, &output).unwrap();
         let mut calls = 0;
         let error = tx
             .commit_with(|a, b| {
@@ -504,9 +635,7 @@ mod tests {
         let destination = root.path().join("notes");
         fs::create_dir(&destination).unwrap();
         fs::write(destination.join("thesis.txt"), b"irreplaceable").unwrap();
-        let error = OutputTransaction::begin(&input, &destination, true, false)
-            .err()
-            .unwrap();
+        let error = begin(&input, &destination).err().unwrap();
         assert!(
             error.to_string().contains("holds no analysis.tdf"),
             "{error}"
@@ -517,10 +646,10 @@ mod tests {
         );
         // An empty folder and a previous .d output are both replaceable.
         fs::remove_file(destination.join("thesis.txt")).unwrap();
-        assert!(OutputTransaction::begin(&input, &destination, true, false).is_ok());
+        assert!(begin(&input, &destination).is_ok());
         fs::write(destination.join("analysis.tdf"), b"tdf").unwrap();
         fs::write(destination.join("analysis.tdf_bin"), b"bin").unwrap();
-        assert!(OutputTransaction::begin(&input, &destination, true, false).is_ok());
+        assert!(begin(&input, &destination).is_ok());
     }
 
     /// The destination can become unreplaceable while the run is in progress,
@@ -528,7 +657,7 @@ mod tests {
     #[test]
     fn commit_refuses_a_destination_that_stopped_being_a_d_folder() {
         let (_root, input, output) = setup();
-        let tx = OutputTransaction::begin(&input, &output, true, false).unwrap();
+        let tx = begin(&input, &output).unwrap();
         fs::remove_file(output.join("analysis.tdf")).unwrap();
         let error = tx.commit().unwrap_err();
         assert!(
@@ -632,7 +761,7 @@ mod tests {
             fs::write(destination.join(junk), b"").unwrap();
         }
         assert!(check_replaceable(&destination).is_ok());
-        assert!(OutputTransaction::begin(&input, &destination, true, false).is_ok());
+        assert!(begin(&input, &destination).is_ok());
         fs::write(destination.join("notes.txt"), b"keep").unwrap();
         let error = check_replaceable(&destination).unwrap_err();
         assert!(

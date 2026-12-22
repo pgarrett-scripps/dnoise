@@ -22,11 +22,13 @@ fn cli() -> Command {
 
 /// Slow enough (many seconds on one thread) to be interrupted part-way.
 fn slow_input(root: &Path, name: &str) -> PathBuf {
-    common::ms1_run(root, name, 4000, |_| {
-        (0..6400u32)
-            .map(|k| (k % 64, 1000 + (k / 64) * 37 + (k % 5), 10 + k % 90))
-            .collect()
-    })
+    common::ms1_run(root, name, 4000, |_| slow_points())
+}
+
+fn slow_points() -> Vec<(u32, u32, u32)> {
+    (0..6400u32)
+        .map(|k| (k % 64, 1000 + (k / 64) * 37 + (k % 5), 10 + k % 90))
+        .collect()
 }
 
 fn config(root: &Path) -> PathBuf {
@@ -165,5 +167,71 @@ fn ctrl_c_stops_a_batch_before_the_next_job() {
     assert_eq!(value["jobs"][1]["error"], "not started: interrupted");
     assert!(!root.path().join("a_out.d").exists());
     assert!(!root.path().join("b_out.d").exists());
+    assert_eq!(leftovers(root.path()), Vec::<String>::new());
+}
+
+/// Two in-place runs at once: the second must not wait out the first and then
+/// denoise its result.
+#[test]
+fn a_second_in_place_run_is_refused_before_it_reads_the_input() {
+    let root = tempfile::tempdir().unwrap();
+    let input = common::ms1_run(root.path(), "in.d", 800, |_| slow_points());
+    let config = config(root.path());
+    let mut first = cli()
+        .arg(&input)
+        .arg("--in-place")
+        .arg("--config")
+        .arg(&config)
+        .spawn()
+        .unwrap();
+    signal_mid_run(&mut first, root.path(), 0);
+    for extra in [&[][..], &["--auto"][..]] {
+        let second = cli()
+            .arg(&input)
+            .arg("--in-place")
+            .args(extra)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&second.stderr);
+        assert!(!second.status.success());
+        assert!(err.contains("another dnoise run"), "{err}");
+        assert!(!err.contains("auto: estimating"), "{err}");
+    }
+    let result = first.wait_with_output().unwrap();
+    let err = String::from_utf8_lossy(&result.stderr);
+    assert!(result.status.success(), "{err}");
+    let history = dnoise::provenance::read(&input).unwrap().unwrap();
+    assert_eq!(history["history"].as_array().unwrap().len(), 1);
+    assert_eq!(leftovers(root.path()), Vec::<String>::new());
+}
+
+#[test]
+fn ctrl_c_during_the_auto_estimate_stops_it() {
+    use std::io::{BufRead, BufReader, Read};
+    let root = tempfile::tempdir().unwrap();
+    // Big frames: the estimate takes seconds on one thread in any build.
+    let points: Vec<_> = (0..96_000u32)
+        .map(|k| (k % 64, 1000 + (k / 64) * 37 + (k % 5), 10 + k % 90))
+        .collect();
+    let input = common::ms1_run(root.path(), "in.d", 100, |_| points.clone());
+    let output = root.path().join("out.d");
+    let mut child = cli()
+        .arg(&input)
+        .arg(&output)
+        .args(["--auto", "--threads", "1"])
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    while !line.contains("auto: estimating") {
+        line.clear();
+        assert!(stderr.read_line(&mut line).unwrap() > 0, "no estimate");
+    }
+    assert_eq!(unsafe { libc::kill(child.id() as i32, libc::SIGINT) }, 0);
+    let mut rest = String::new();
+    stderr.read_to_string(&mut rest).unwrap();
+    assert_eq!(child.wait().unwrap().code(), Some(130), "{rest}");
+    assert!(!rest.contains("auto: chosen"), "{rest}");
+    assert!(!output.exists());
     assert_eq!(leftovers(root.path()), Vec::<String>::new());
 }
