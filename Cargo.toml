@@ -30,12 +30,14 @@ cli = [
     "config",
     "dep:anyhow",
     "dep:clap",
+    "dep:ctrlc",
     "dep:indicatif",
     "dep:tracing-subscriber",
 ]
 # On-disk `dnoise.toml` config (the `config` module). Adds TOML support. The
 # CLI needs it; the GUI opts in explicitly to share the same schema.
 config = ["dep:toml"]
+ctrlc = ["dep:ctrlc"]
 
 [[bin]]
 name = "dnoise"
@@ -69,6 +71,7 @@ serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0"
 toml = { version = "1.1.2", optional = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
+ctrlc = { version = "3", optional = true }
 
 # File identity (volume serial + file index on Windows) so the input/output
 # overlap check sees through substituted drives and hard links, which
@@ -76,6 +79,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = tr
 # which needs no open and so never blocks on a FIFO.
 [target.'cfg(not(unix))'.dependencies]
 same-file = "1.0.6"
+
+# Signals for the test that interrupts a real child process.
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
 
 [profile.release]
 lto = "thin"

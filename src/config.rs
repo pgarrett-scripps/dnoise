@@ -598,9 +598,11 @@ impl Config {
 /// auto keys, so the config resolves and records like plain flags. Returns
 /// `None` when no config asks for auto. An explicit length or gap together with
 /// auto is an error, as are different limits or filter settings within the
-/// dataset. Run it inside the job's thread pool to bound its threads.
+/// dataset. Run it inside the job's thread pool to bound its threads. `cancel`
+/// stops the estimate as [`crate::RunOptions::cancel`] stops a run.
 pub fn apply_auto(
     jobs: &mut [(&Path, &mut Config)],
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> crate::Result<Option<crate::auto::AutoOutcome>> {
     let auto: Vec<usize> = (0..jobs.len())
         .filter(|&i| jobs[i].1.auto == Some(true))
@@ -649,7 +651,7 @@ pub fn apply_auto(
         base = Some(f);
     }
     let inputs: Vec<&Path> = auto.iter().map(|&i| jobs[i].0).collect();
-    let outcome = crate::auto::choose_for(&inputs, &base.unwrap(), limit.unwrap())?;
+    let outcome = crate::auto::choose_for(&inputs, &base.unwrap(), limit.unwrap(), cancel)?;
     for &i in &auto {
         let c = &mut jobs[i].1;
         c.min_feature_length = Some(outcome.choice.min_feature_length);

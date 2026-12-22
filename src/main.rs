@@ -1,6 +1,7 @@
 //! dnoise CLI.
 
 mod commands;
+mod interrupt;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -398,11 +399,16 @@ fn init_logging(verbose: u8, quiet: bool) {
 
 use dnoise::config::Config as FileConfig;
 fn main() -> Result<()> {
-    if let Some(result) = commands::dispatch() {
-        return result;
-    }
+    let result = commands::dispatch().unwrap_or_else(denoise);
+    interrupt::exit_if_cancelled(&result);
+    result
+}
+
+/// The default command: denoise one acquisition.
+fn denoise() -> Result<()> {
     let cli = Cli::parse();
     init_logging(cli.verbose, cli.quiet);
+    let cancel = interrupt::install();
 
     let mut cfg = match &cli.config {
         Some(path) => FileConfig::load(path).map_err(anyhow::Error::msg)?,
@@ -638,7 +644,9 @@ fn main() -> Result<()> {
     }
     let auto_outcome = {
         let pool = cfg.clone();
-        pool.in_thread_pool(|| dnoise::config::apply_auto(&mut [(cli.input.as_path(), &mut cfg)]))?
+        pool.in_thread_pool(|| {
+            dnoise::config::apply_auto(&mut [(cli.input.as_path(), &mut cfg)], Some(cancel))
+        })?
     };
     let resolved = cfg.resolve(&cli.input)?;
     let params = resolved.filter;
@@ -690,7 +698,7 @@ fn main() -> Result<()> {
         crop: (!crop.is_empty()).then_some(&crop),
         crop_only,
         sample,
-        cancel: None,
+        cancel: Some(cancel),
         frame_batch_size: cfg.frame_batch_size,
         skip_validation: cfg.skip_validation.unwrap_or(false),
     };

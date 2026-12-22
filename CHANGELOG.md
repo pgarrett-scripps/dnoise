@@ -18,6 +18,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `dnoise`: new module `auto` and `config::apply_auto`. Additive. `Config`
   gains two optional fields that are never serialized when unset, so default
   output and provenance are unchanged.
+- `batch::preflight_cancellable`: `preflight` with a cancellation token.
+- New dependency of the `cli` feature: `ctrlc`.
+
+### Fixed
+- **Ctrl-C left the output lock and the temporary folder behind**, and the
+  rerun then failed with "cannot acquire output lock". The CLI and
+  `dnoise batch` now stop cleanly in every phase (auto estimate, validation,
+  copying, processing): temporary output and lock are removed, the input and
+  any existing output stay as they were, the exit status is 130, and a batch
+  does not start its next job. A second Ctrl-C quits at once.
+- A lock file left by a killed run no longer blocks the next one. The lock is
+  now held through the operating system on the open file, so it ends with the
+  process. Two live runs on one output are still refused. On a file system
+  without lock support an existing lock file still blocks. The check does not
+  see a 0.7.0 or older run that is still writing the same output.
 
 ## [0.7.0] - 2026-12-15
 

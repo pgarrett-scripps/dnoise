@@ -1,7 +1,7 @@
 //! Path checks and owned temporary output. Only completed runs replace files.
 
 use crate::{DnoiseError, Result};
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Component, Path, PathBuf};
 use tempfile::{Builder, TempDir};
 
@@ -151,7 +151,8 @@ const SHELL_METADATA: [&str; 3] = [".DS_Store", "desktop.ini", "Thumbs.db"];
 pub(crate) struct OutputTransaction {
     staging: TempDir,
     destination: PathBuf,
-    lock: PathBuf,
+    /// Held for the whole run; dropping it releases the output.
+    _lock: OutputLock,
     overwrite: bool,
     /// The resolved input, kept so the destructive step in `commit` can repeat
     /// the checks against whatever the destination resolves to by then. `None`
@@ -198,20 +199,12 @@ impl OutputTransaction {
             .to_os_string();
         lock_name.push(".dnoise-lock");
         let lock = parent.join(lock_name);
-        let lock_file = OpenOptions::new().write(true).create_new(true).open(&lock)
-            .map_err(|e| DnoiseError::InvalidInput(format!("cannot acquire output lock {}: {e}; if a previous run crashed, inspect its temporary/backup folders before removing the lock", lock.display())))?;
-        drop(lock_file);
-        let staging = match Builder::new().prefix(".dnoise-stage-").tempdir_in(parent) {
-            Ok(dir) => dir,
-            Err(e) => {
-                let _ = fs::remove_file(&lock);
-                return Err(e.into());
-            }
-        };
+        let lock = OutputLock::acquire(lock)?;
+        let staging = Builder::new().prefix(".dnoise-stage-").tempdir_in(parent)?;
         Ok(Self {
             staging,
             destination,
-            lock,
+            _lock: lock,
             overwrite,
             guarded_input: if in_place {
                 None
@@ -280,10 +273,89 @@ impl OutputTransaction {
     }
 }
 
-impl Drop for OutputTransaction {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.lock);
+/// One run per output. The operating system holds the lock on the open file
+/// and drops it when the process ends, however it ends, so a lock file left by
+/// a killed run does not block the next one.
+struct OutputLock {
+    path: PathBuf,
+    _file: File,
+}
+
+impl OutputLock {
+    fn acquire(path: PathBuf) -> Result<Self> {
+        let refuse = |why: &dyn std::fmt::Display| {
+            DnoiseError::InvalidInput(format!(
+                "cannot acquire output lock {}: {why}",
+                path.display()
+            ))
+        };
+        loop {
+            let open = OpenOptions::new().write(true).create_new(true).open(&path);
+            let (file, created) = match open {
+                Ok(file) => (file, true),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    match OpenOptions::new().write(true).open(&path) {
+                        Ok(file) => (file, false),
+                        // Its owner finished in between.
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                        Err(e) => return Err(refuse(&e)),
+                    }
+                }
+                Err(e) => return Err(refuse(&e)),
+            };
+            match file.try_lock() {
+                // The owner removes the file before it lets go of the lock, so
+                // the lock just taken may be on a file that is already gone
+                // while another run locks a new one. Only the file at the path
+                // counts.
+                Ok(()) if !is_file_at(&file, &path)? => continue,
+                Ok(()) => {}
+                Err(TryLockError::WouldBlock) => {
+                    return Err(refuse(&"another dnoise run is writing this output"));
+                }
+                // No lock support on this file system: the file's existence is
+                // the lock, and a leftover one cannot be told from a live one.
+                Err(TryLockError::Error(_)) if created => {}
+                Err(TryLockError::Error(e)) => {
+                    return Err(refuse(&format!(
+                        "the file exists and this file system cannot say whether its run is \
+                         still alive ({e}); if that run crashed, inspect its temporary/backup \
+                         folders, then remove the lock"
+                    )));
+                }
+            }
+            if !created {
+                tracing::warn!(
+                    lock = %path.display(),
+                    "an earlier run on this output was killed before it could clean up; any \
+                     .dnoise-stage-* or .dnoise-backup-* folder it left beside the output is \
+                     not removed (a backup folder holds the replaced original)"
+                );
+            }
+            return Ok(Self { path, _file: file });
+        }
     }
+}
+
+impl Drop for OutputLock {
+    fn drop(&mut self) {
+        // Runs before the file closes, that is, while the lock is still held.
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+/// Whether `path` still names the open `file`.
+#[cfg(unix)]
+fn is_file_at(file: &File, path: &Path) -> Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    Ok(identity(path)? == Some((meta.dev(), meta.ino())))
+}
+
+#[cfg(not(unix))]
+fn is_file_at(file: &File, path: &Path) -> Result<bool> {
+    let handle = same_file::Handle::from_file(file.try_clone()?)?;
+    Ok(identity(path)? == Some(handle))
 }
 
 #[cfg(test)]
@@ -335,6 +407,50 @@ mod tests {
         assert_eq!(fs::read(output.join("original")).unwrap(), b"keep");
         assert!(OutputTransaction::begin(&input, &output, true, false).is_ok());
     }
+    /// A killed run leaves its lock file behind but not the lock.
+    #[test]
+    fn leftover_lock_file_does_not_block_and_a_live_lock_does() {
+        let (root, input, output) = setup();
+        let lock = root.path().join("output.d.dnoise-lock");
+        fs::write(&lock, b"").unwrap();
+        let tx = OutputTransaction::begin(&input, &output, true, false).unwrap();
+        let error = OutputTransaction::begin(&input, &output, true, false)
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("another dnoise run"), "{error}");
+        // The refused run must not take the live run's lock file with it.
+        assert!(lock.exists());
+        drop(tx);
+        assert!(!lock.exists());
+    }
+
+    /// Many runs racing for one output: never two owners at a time.
+    #[test]
+    fn lock_has_one_owner_under_contention() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("x.dnoise-lock");
+        let owners = AtomicUsize::new(0);
+        let taken = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..500 {
+                        if let Ok(lock) = OutputLock::acquire(path.clone()) {
+                            assert_eq!(owners.fetch_add(1, Ordering::SeqCst), 0);
+                            taken.fetch_add(1, Ordering::SeqCst);
+                            std::thread::yield_now();
+                            owners.fetch_sub(1, Ordering::SeqCst);
+                            drop(lock);
+                        }
+                    }
+                });
+            }
+        });
+        assert!(taken.load(Ordering::SeqCst) > 0);
+        assert!(!path.exists());
+    }
+
     #[test]
     fn failed_install_restores_original() {
         let (_root, input, output) = setup();

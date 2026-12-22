@@ -244,6 +244,8 @@ fn execute<F: FnMut(Progress)>(
     }
     stats.elapsed_seconds = started.elapsed().as_secs_f64();
     crate::provenance::write(input, tx.path(), params, stages, options, &stats)?;
+    // Last chance to stop: the install itself always runs to its end.
+    check_cancel(options.cancel)?;
     tx.commit()?;
     Ok(stats)
 }
@@ -328,7 +330,7 @@ fn run<F: FnMut(Progress)>(
 
     // Destination is an owned temporary directory; the transaction installs it later.
     if !dry_run {
-        copy_dir_except(input, output, "analysis.tdf_bin")?;
+        copy_dir_except(input, output, "analysis.tdf_bin", cancel)?;
     }
     let n_ms1 = meta.iter().filter(|m| m.is_ms1()).count();
     let n_empty = meta.iter().filter(|m| m.num_peaks == 0).count();
@@ -884,8 +886,44 @@ fn build_polygon_gate(
     Ok(Some(gate))
 }
 
+fn check_cancel(cancel: Option<&AtomicBool>) -> Result<()> {
+    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Err(DnoiseError::Cancelled);
+    }
+    Ok(())
+}
+
+/// Bytes copied between two looks at the cancellation token.
+const COPY_CHUNK: u64 = 32 * 1024 * 1024;
+
+/// `fs::copy`, but a large file stops part-way on cancellation.
+fn copy_file(from: &Path, to: &Path, cancel: Option<&AtomicBool>) -> Result<()> {
+    check_cancel(cancel)?;
+    if cancel.is_none() || fs::metadata(from)?.len() <= COPY_CHUNK {
+        fs::copy(from, to)?;
+        return Ok(());
+    }
+    let mut src = fs::File::open(from)?;
+    let mut dst = fs::File::create(to)?;
+    while std::io::copy(&mut (&mut src).take(COPY_CHUNK), &mut dst)? > 0 {
+        check_cancel(cancel)?;
+    }
+    // As `fs::copy`: the permissions come along, and on Windows the time too.
+    let meta = src.metadata()?;
+    if cfg!(windows) {
+        dst.set_modified(meta.modified()?)?;
+    }
+    dst.set_permissions(meta.permissions())?;
+    Ok(())
+}
+
 /// Recursively copy `src` into `dst`, skipping a top-level entry named `skip_top`.
-fn copy_dir_except(src: &Path, dst: &Path, skip_top: &str) -> Result<()> {
+fn copy_dir_except(
+    src: &Path,
+    dst: &Path,
+    skip_top: &str,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
@@ -899,15 +937,15 @@ fn copy_dir_except(src: &Path, dst: &Path, skip_top: &str) -> Result<()> {
             )));
         }
         if from.is_dir() {
-            copy_dir_recursive(&from, &to)?;
+            copy_dir_recursive(&from, &to, cancel)?;
         } else if name != skip_top {
-            fs::copy(&from, &to)?;
+            copy_file(&from, &to, cancel)?;
         }
     }
     Ok(())
 }
 
-fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
+fn copy_dir_recursive(src: &Path, dst: &Path, cancel: Option<&AtomicBool>) -> Result<()> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
@@ -920,9 +958,9 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
             )));
         }
         if from.is_dir() {
-            copy_dir_recursive(&from, &to)?;
+            copy_dir_recursive(&from, &to, cancel)?;
         } else {
-            fs::copy(&from, &to)?;
+            copy_file(&from, &to, cancel)?;
         }
     }
     Ok(())
@@ -1170,6 +1208,28 @@ mod tests {
     }
 
     #[test]
+    fn large_files_copy_whole_with_a_token_and_stop_on_cancel() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("a"), root.path().join("b"));
+        let bytes: Vec<u8> = (0..COPY_CHUNK as usize + 12_345)
+            .map(|i| (i % 251) as u8)
+            .collect();
+        fs::write(&from, &bytes).unwrap();
+        let cancel = AtomicBool::new(false);
+        copy_file(&from, &to, Some(&cancel)).unwrap();
+        assert!(fs::read(&to).unwrap() == bytes);
+        assert_eq!(
+            fs::metadata(&from).unwrap().permissions(),
+            fs::metadata(&to).unwrap().permissions()
+        );
+        cancel.store(true, Ordering::Relaxed);
+        assert!(matches!(
+            copy_file(&from, &to, Some(&cancel)),
+            Err(DnoiseError::Cancelled)
+        ));
+    }
+
+    #[test]
     fn copy_dir_except_skips_named_top_level_entry_and_recurses() {
         let base = std::env::temp_dir().join(format!(
             "dnoise_copy_except_{}_{}",
@@ -1184,7 +1244,7 @@ mod tests {
         fs::write(src.join("analysis.tdf_bin"), b"skip me").unwrap();
         fs::write(src.join("sub").join("nested.txt"), b"b").unwrap();
 
-        copy_dir_except(&src, &dst, "analysis.tdf_bin").unwrap();
+        copy_dir_except(&src, &dst, "analysis.tdf_bin", None).unwrap();
 
         assert!(dst.join("keep.txt").is_file());
         assert!(dst.join("sub").join("nested.txt").is_file());

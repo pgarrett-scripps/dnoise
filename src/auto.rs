@@ -6,6 +6,7 @@
 //! precursor table and no search result, so it runs the same on DDA and DIA.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use dnoise_core::auto::{Sampling, Tally, gap_keep_masks, sample_ms1, sorted_by_tof, support_keys};
 use rayon::prelude::*;
@@ -46,8 +47,12 @@ pub struct AutoOutcome {
 
 /// Estimate every grid setting on one run, sampling MS1 frames evenly.
 /// `Ok(None)` when the run is too short or has no repeated MS1 signal.
-pub fn estimate_run(input: &Path, base: &FilterParams) -> Result<Option<RunEstimate>> {
-    estimate_run_at(input, base, None)
+pub fn estimate_run(
+    input: &Path,
+    base: &FilterParams,
+    cancel: Option<&AtomicBool>,
+) -> Result<Option<RunEstimate>> {
+    estimate_run_at(input, base, None, cancel)
 }
 
 /// As [`estimate_run`], sampling the given MS1 positions (0-based positions in
@@ -57,6 +62,7 @@ pub fn estimate_run_at(
     input: &Path,
     base: &FilterParams,
     positions: Option<&[usize]>,
+    cancel: Option<&AtomicBool>,
 ) -> Result<Option<RunEstimate>> {
     let meta = crate::tdf::read_frame_meta(&input.join("analysis.tdf"))?;
     let ms1: Vec<usize> = (0..meta.len()).filter(|&j| meta[j].is_ms1()).collect();
@@ -76,7 +82,11 @@ pub fn estimate_run_at(
         };
     }
     let reader = FrameReader::new(input).map_err(|e| DnoiseError::OpenFrames(e.to_string()))?;
+    // Every part below starts by reading a frame, so this check covers them all.
     let read = |k: usize| -> Result<FlatFrame> {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(DnoiseError::Cancelled);
+        }
         let j = ms1[k];
         if meta[j].num_peaks == 0 {
             return Ok(FlatFrame {
@@ -132,7 +142,12 @@ pub fn estimate_run_at(
 
 /// Choose one setting for all `inputs`. Runs that cannot be estimated are
 /// skipped with a warning; if none can be, the defaults are used.
-pub fn choose_for(inputs: &[&Path], base: &FilterParams, limit: f64) -> Result<AutoOutcome> {
+pub fn choose_for(
+    inputs: &[&Path],
+    base: &FilterParams,
+    limit: f64,
+    cancel: Option<&AtomicBool>,
+) -> Result<AutoOutcome> {
     if !(limit > 0.0 && limit <= 100.0) {
         return Err(DnoiseError::InvalidInput(format!(
             "auto_limit must be in (0, 100], got {limit}"
@@ -141,7 +156,7 @@ pub fn choose_for(inputs: &[&Path], base: &FilterParams, limit: f64) -> Result<A
     let mut runs = Vec::new();
     let mut skipped = Vec::new();
     for input in inputs {
-        match estimate_run(input, base)? {
+        match estimate_run(input, base, cancel)? {
             Some(r) => {
                 for e in &r.settings {
                     tracing::info!(
