@@ -51,6 +51,8 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                 validate,
                 report,
             } => {
+                // Warnings only: stdout carries the result JSON.
+                crate::init_logging(0, true);
                 let cancel = crate::interrupt::install();
                 let mut batch = dnoise::batch::Manifest::load(&manifest)?;
                 for job in &mut batch.jobs {
@@ -60,15 +62,6 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                         job.config.skip_validation = Some(false);
                     }
                 }
-                // Auto jobs form one dataset: one setting for all of them.
-                let auto_outcome = {
-                    let mut jobs: Vec<(&std::path::Path, &mut dnoise::config::Config)> = batch
-                        .jobs
-                        .iter_mut()
-                        .map(|j| (j.input.as_path(), &mut j.config))
-                        .collect();
-                    dnoise::config::apply_auto(&mut jobs, Some(cancel))?
-                };
                 if !dry_run {
                     dnoise::batch::preflight_cancellable(&batch.jobs, force, Some(cancel))?;
                 }
@@ -83,6 +76,15 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                         dnoise::output::check_disjoint(&job.output, path)?;
                     }
                 }
+                // Auto jobs form one dataset: one setting for all of them.
+                let auto_outcome = {
+                    let mut jobs: Vec<(&std::path::Path, &mut dnoise::config::Config)> = batch
+                        .jobs
+                        .iter_mut()
+                        .map(|j| (j.input.as_path(), &mut j.config))
+                        .collect();
+                    dnoise::config::apply_auto(&mut jobs, Some(cancel))?
+                };
                 let mut results = Vec::new();
                 let mut failures = 0;
                 for job in &batch.jobs {

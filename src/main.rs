@@ -642,17 +642,6 @@ fn denoise() -> Result<()> {
     if let Some(value) = cli.auto_limit {
         cfg.auto_limit = Some(value);
     }
-    let auto_outcome = {
-        let pool = cfg.clone();
-        pool.in_thread_pool(|| {
-            dnoise::config::apply_auto(&mut [(cli.input.as_path(), &mut cfg)], Some(cancel))
-        })?
-    };
-    let resolved = cfg.resolve(&cli.input)?;
-    let params = resolved.filter;
-    let crop = resolved.crop;
-    let crop_only = resolved.crop_only;
-    let stages = resolved.stages();
     // Dry-run / sampling / report.
     let dry_run = cli.dry_run;
     if dry_run && cli.in_place {
@@ -692,6 +681,38 @@ fn denoise() -> Result<()> {
     // Explicit in-place mode authorizes replacing the original after validation.
     let force = cli.force || cli.in_place;
 
+    if let Some(report) = &cli.report {
+        // An existing report is refused before anything inspects it.
+        if report.exists() {
+            anyhow::bail!("report already exists: {}", report.display());
+        }
+        dnoise::output::check_disjoint(&cli.input, report)?;
+        if !dry_run {
+            dnoise::output::check_disjoint(&out_path, report)?;
+        }
+    }
+    // The estimate reads frames for seconds, so everything that can already be
+    // refused is refused before it.
+    if cfg.auto == Some(true) && !dry_run && !cli.in_place {
+        let job = dnoise::batch::Job {
+            input: cli.input.clone(),
+            output: out_path.clone(),
+            config: cfg.clone(),
+        };
+        dnoise::batch::preflight_cancellable(&[job], force, Some(cancel))?;
+    }
+    let auto_outcome = {
+        let pool = cfg.clone();
+        pool.in_thread_pool(|| {
+            dnoise::config::apply_auto(&mut [(cli.input.as_path(), &mut cfg)], Some(cancel))
+        })?
+    };
+    let resolved = cfg.resolve(&cli.input)?;
+    let params = resolved.filter;
+    let crop = resolved.crop;
+    let crop_only = resolved.crop_only;
+    let stages = resolved.stages();
+
     let options = RunOptions {
         force,
         dry_run,
@@ -713,16 +734,6 @@ fn denoise() -> Result<()> {
         pb.set_style(ProgressStyle::with_template("{bar:40} {pos}/{len} frames").unwrap());
     } else {
         pb.set_draw_target(ProgressDrawTarget::hidden());
-    }
-    if let Some(report) = &cli.report {
-        // An existing report is refused before anything inspects it.
-        if report.exists() {
-            anyhow::bail!("report already exists: {}", report.display());
-        }
-        dnoise::output::check_disjoint(&cli.input, report)?;
-        if !dry_run {
-            dnoise::output::check_disjoint(&out_path, report)?;
-        }
     }
     if dnoise::provenance::read(&cli.input)?.is_some() {
         tracing::warn!("input has dnoise history; this run processes already modified data");

@@ -51,6 +51,8 @@ impl Manifest {
 }
 
 /// Preflight the entire batch before any job writes, including cross-job collisions.
+/// Jobs still in auto mode are checked without it, so this can run before
+/// [`crate::config::apply_auto`].
 pub fn preflight(jobs: &[Job], force: bool) -> Result<()> {
     preflight_cancellable(jobs, force, None)
 }
@@ -59,7 +61,7 @@ pub fn preflight(jobs: &[Job], force: bool) -> Result<()> {
 pub fn preflight_cancellable(jobs: &[Job], force: bool, cancel: Option<&AtomicBool>) -> Result<()> {
     for (i, job) in jobs.iter().enumerate() {
         crate::validation::inspect_cancellable(&job.input, false, cancel)?;
-        job.config.resolve(&job.input)?;
+        job.config.without_auto().resolve(&job.input)?;
         let destination = crate::output::resolved_path(&job.output)?;
         if destination.exists() && !force {
             return Err(DnoiseError::OutputExists(destination));

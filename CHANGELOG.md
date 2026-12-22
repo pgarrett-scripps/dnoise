@@ -21,6 +21,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `batch::preflight_cancellable`: `preflight` with a cancellation token.
 - New dependency of the `cli` feature: `ctrlc`.
 
+### Changed
+- `dnoise batch` prints warnings on stderr (it printed none before). stdout
+  still carries only the result JSON.
+- GUI: loading a config with `auto = true` now says that the app does not
+  support auto mode and which length and gap it uses instead.
+
 ### Fixed
 - **Ctrl-C left the output lock and the temporary folder behind**, and the
   rerun then failed with "cannot acquire output lock". The CLI and

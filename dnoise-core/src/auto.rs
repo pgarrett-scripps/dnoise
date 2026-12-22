@@ -266,6 +266,36 @@ fn bits_at(b: &[u64], start: usize, len: usize) -> u64 {
     if len < 64 { v & ((1u64 << len) - 1) } else { v }
 }
 
+/// Largest set bit in the `len` positions before `end`.
+fn last_before(b: &[u64], end: usize, len: usize) -> Option<usize> {
+    let lo = end.saturating_sub(len);
+    let mut hi = end;
+    while hi > lo {
+        let n = (hi - lo).min(64);
+        let w = bits_at(b, hi - n, n);
+        if w != 0 {
+            return Some(hi - n + 63 - w.leading_zeros() as usize);
+        }
+        hi -= n;
+    }
+    None
+}
+
+/// Smallest set bit in the `len` positions from `start` on.
+fn first_from(b: &[u64], start: usize, len: usize) -> Option<usize> {
+    let hi = start.saturating_add(len).min(b.len() * 64);
+    let mut lo = start;
+    while lo < hi {
+        let n = (hi - lo).min(64);
+        let w = bits_at(b, lo, n);
+        if w != 0 {
+            return Some(lo + w.trailing_zeros() as usize);
+        }
+        lo += n;
+    }
+    None
+}
+
 fn set_bit(b: &mut [u64], i: usize, on: bool) {
     let m = 1u64 << (i & 63);
     if on {
@@ -346,32 +376,19 @@ fn span_stats_sorted(
             let (mut a, mut b) = if bit(occ, s) {
                 (s, s)
             } else {
-                let lo = s.saturating_sub(step - 1);
-                let wa = bits_at(occ, lo, s - lo);
-                if wa == 0 {
+                let Some(a) = last_before(occ, s, step - 1) else {
                     continue;
-                }
-                let a = lo + 63 - wa.leading_zeros() as usize;
-                let wb = bits_at(occ, s + 1, step - (s - a));
-                if wb == 0 {
+                };
+                let Some(b) = first_from(occ, s + 1, step - (s - a)) else {
                     continue;
-                }
-                (a, s + 1 + wb.trailing_zeros() as usize)
+                };
+                (a, b)
             };
-            loop {
-                let lo = a.saturating_sub(step);
-                let w = bits_at(occ, lo, a - lo);
-                if w == 0 {
-                    break;
-                }
-                a = lo + 63 - w.leading_zeros() as usize;
+            while let Some(x) = last_before(occ, a, step) {
+                a = x;
             }
-            loop {
-                let w = bits_at(occ, b + 1, step);
-                if w == 0 {
-                    break;
-                }
-                b += 1 + w.trailing_zeros() as usize;
+            while let Some(x) = first_from(occ, b + 1, step) {
+                b = x;
             }
             let mut cn = 0u32;
             let mut tt = 0u64;
@@ -862,6 +879,34 @@ mod tests {
                             "seed {seed} off {offset} L{l} g{g}"
                         );
                     }
+                }
+            }
+        }
+    }
+
+    /// Runs may bridge more empty scans than one bitset word holds.
+    #[test]
+    fn kernel_matches_filter_at_large_gaps() {
+        for seed in 0..10 {
+            let mut f = frame(seed, 60, 6);
+            f.num_scans = 60 * 17;
+            for s in f.scan.iter_mut() {
+                *s *= 17;
+            }
+            for gap in [0, 15, 16, 17, 62, 63, 64, 65, 100, 200, 2000] {
+                for l in [1, 3, 8] {
+                    let p = FilterParams {
+                        max_internal_gap: gap,
+                        min_feature_length: l,
+                        ..Default::default()
+                    };
+                    let want = filter_iterated(&f, &p);
+                    let got = iterated_sorted(&sorted_by_tof(&f), &p, &mut Scratch::default());
+                    let mut back = vec![false; f.len()];
+                    for (j, &i) in tof_order(&f).iter().enumerate() {
+                        back[i] = got[j];
+                    }
+                    assert_eq!(back, want, "seed {seed} gap {gap} L{l}");
                 }
             }
         }

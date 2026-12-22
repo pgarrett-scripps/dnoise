@@ -39,7 +39,8 @@ pub struct AutoOutcome {
     pub choice: AutoChoice,
     /// Per-run estimates for the runs that could be estimated.
     pub runs: Vec<RunEstimate>,
-    /// Runs that could not be estimated (too few MS1 frames or no repeated signal).
+    /// Runs that could not be estimated (unreadable, too few MS1 frames or no
+    /// repeated signal).
     pub skipped: Vec<PathBuf>,
     /// True when no run could be estimated and the defaults were used.
     pub fallback: bool,
@@ -140,8 +141,8 @@ pub fn estimate_run_at(
     }))
 }
 
-/// Choose one setting for all `inputs`. Runs that cannot be estimated are
-/// skipped with a warning; if none can be, the defaults are used.
+/// Choose one setting for all `inputs`. Runs that cannot be read or estimated
+/// are skipped with a warning; if none can be estimated, the defaults are used.
 pub fn choose_for(
     inputs: &[&Path],
     base: &FilterParams,
@@ -156,7 +157,16 @@ pub fn choose_for(
     let mut runs = Vec::new();
     let mut skipped = Vec::new();
     for input in inputs {
-        match estimate_run(input, base, cancel)? {
+        let estimate = match estimate_run(input, base, cancel) {
+            Err(DnoiseError::Cancelled) => return Err(DnoiseError::Cancelled),
+            Err(e) => {
+                tracing::warn!(input = %input.display(), "auto: run not estimated: {e}");
+                skipped.push(input.to_path_buf());
+                continue;
+            }
+            Ok(estimate) => estimate,
+        };
+        match estimate {
             Some(r) => {
                 for e in &r.settings {
                     tracing::info!(

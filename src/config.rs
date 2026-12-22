@@ -598,7 +598,9 @@ impl Config {
 /// auto keys, so the config resolves and records like plain flags. Returns
 /// `None` when no config asks for auto. An explicit length or gap together with
 /// auto is an error, as are different limits or filter settings within the
-/// dataset. Run it inside the job's thread pool to bound its threads. `cancel`
+/// dataset. A job whose input or config cannot be read is left out of the
+/// estimate with a warning; it gets the chosen setting and fails on its own when
+/// it runs. Run it inside the job's thread pool to bound its threads. `cancel`
 /// stops the estimate as [`crate::RunOptions::cancel`] stops a run.
 pub fn apply_auto(
     jobs: &mut [(&Path, &mut Config)],
@@ -611,9 +613,8 @@ pub fn apply_auto(
         return Ok(None);
     }
     let mut limit = None;
-    let mut base: Option<FilterParams> = None;
     for &i in &auto {
-        let (input, c) = &jobs[i];
+        let c = &jobs[i].1;
         if c.min_feature_length.is_some() || c.max_internal_gap.is_some() {
             return Err(DnoiseError::InvalidInput(
                 "auto chooses min_feature_length and max_internal_gap; do not set either with auto"
@@ -627,10 +628,20 @@ pub fn apply_auto(
             ));
         }
         limit = Some(l);
-        let mut plain = (*c).clone();
-        plain.auto = None;
-        plain.auto_limit = None;
-        let f = plain.resolve(input)?.filter;
+    }
+    let mut base: Option<FilterParams> = None;
+    let mut inputs: Vec<&Path> = Vec::new();
+    let mut unreadable = Vec::new();
+    for &i in &auto {
+        let (input, c) = &jobs[i];
+        let f = match c.without_auto().resolve(input) {
+            Ok(r) => r.filter,
+            Err(e) => {
+                tracing::warn!(input = %input.display(), "auto: run not estimated: {e}");
+                unreadable.push(input.to_path_buf());
+                continue;
+            }
+        };
         if base.is_some_and(|b| {
             (
                 b.mz_half_width,
@@ -649,9 +660,11 @@ pub fn apply_auto(
             ));
         }
         base = Some(f);
+        inputs.push(input);
     }
-    let inputs: Vec<&Path> = auto.iter().map(|&i| jobs[i].0).collect();
-    let outcome = crate::auto::choose_for(&inputs, &base.unwrap(), limit.unwrap(), cancel)?;
+    let mut outcome =
+        crate::auto::choose_for(&inputs, &base.unwrap_or_default(), limit.unwrap(), cancel)?;
+    outcome.skipped.extend(unreadable);
     for &i in &auto {
         let c = &mut jobs[i].1;
         c.min_feature_length = Some(outcome.choice.min_feature_length);
@@ -660,6 +673,19 @@ pub fn apply_auto(
         c.auto_limit = None;
     }
     Ok(Some(outcome))
+}
+
+impl Config {
+    /// This config with auto mode not applied yet left out, so everything else
+    /// in it can be checked.
+    pub(crate) fn without_auto(&self) -> Config {
+        let mut c = self.clone();
+        if c.auto == Some(true) {
+            c.auto = None;
+            c.auto_limit = None;
+        }
+        c
+    }
 }
 
 impl Config {
