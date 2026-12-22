@@ -1,11 +1,11 @@
 # dnoise roadmap
 
-Post-submission plan · October 2026 · Released version **0.6.0**.
+Post-submission plan · December 2026 · Released version **0.7.0**.
 
 **Steps 1 to 3 and both extensions from step 5 are implemented and released.**
-Three releases have shipped since 0.3.0, each through the gate in
+Four releases have shipped since 0.3.0, each through the gate in
 [RELEASE.md](RELEASE.md) and archived on Zenodo: 0.4.0 (2026-09-23), 0.5.0
-(2026-09-25) and 0.6.0 (2026-10-11). The manuscript is pinned to the v0.4.0 tag
+(2026-09-25), 0.6.0 (2026-10-11) and 0.7.0 (2026-12-15). The manuscript is pinned to the v0.4.0 tag
 and its benchmark settings are unchanged, so no later release moves a committed
 manuscript number. What is still open is the manual GUI smoke checks in step 3
 and the low-input research track in step 4.
@@ -18,6 +18,7 @@ Defaults changed twice since 0.3.0 and the workspace gained a crate, so read
 | 0.4.0 | MS1 acquisition gates decide per feature instead of per point, and their fixed pads are gone |
 | 0.5.0 | New `dnoise-core` crate, halo `peak_fraction` 0.10, MS1 gate pads 3.0 Th and 0.015 1/K0, MS1 stage order streak, gate, halo |
 | 0.6.0 | Frames read with `sage-plus-tdf` instead of `timsrust-tdf`, minimum Rust 1.97 for the library and CLI |
+| 0.7.0 | `--force` can no longer delete the input or an ordinary folder, dependency security updates, same data as 0.6.0 |
 
 ## 1. Protect files · implemented
 

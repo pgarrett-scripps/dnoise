@@ -34,7 +34,7 @@ cargo build -p dnoise-gui --release # release binary at target/release/dnoise-gu
   advanced settings to skip extra decoding passes. Structural checks remain, and
   the selected mode is recorded inside the output.
 - **Advanced settings** (collapsible): every filter, halo, gate, crop, and ppm knob,
-  defaulting to the tuned CLI defaults — leave it closed for a standard run, open it
+  defaulting to the CLI defaults. Leave it closed for a standard run, open it
   to tune aggressiveness, add a region-of-interest crop, switch the m/z window to a
   ppm tolerance, or override the preset's gates.
 - **Estimate reduction:** dry-runs an 8% frame sample and reports "~X% kept" per file

@@ -63,8 +63,11 @@ are rejected rather than followed while copying.
 Each writer uses an exclusive `<output>.dnoise-lock` and an owned temporary
 sibling. Existing output is moved to a unique backup only when installation is
 ready. A failed install restores that backup; if restoration fails, the error
-identifies where the original remains. A crash can leave staging/backup folders
-and a lock: inspect them before manually recovering or removing anything.
+identifies where the original remains.
+Ctrl-C removes the temporary folder and the lock. A killed process leaves its
+staging/backup folders: inspect them before manually recovering or removing
+anything. Its leftover lock file does not block the next run, except on a file
+system without file locks, where it must be removed by hand.
 This is recoverable replacement, not a single atomic directory exchange or a
 guarantee against power loss or unrelated programs changing files concurrently.
 

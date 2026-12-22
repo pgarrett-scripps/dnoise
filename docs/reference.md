@@ -137,6 +137,8 @@ than making the window vary across the mass range.
 
 `dnoise input.d --in-place` processes and validates an owned temporary copy, then
 replaces the input. Existing output is preserved on processing errors or cancel.
+Ctrl-C stops cleanly with exit status 130. A second Ctrl-C quits at once and may
+leave the temporary folder behind.
 Installation failures restore the original or report its backup location.
 See [file safety and crash recovery](provenance.md#file-safety-and-recovery).
 

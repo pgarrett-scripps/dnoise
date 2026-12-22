@@ -1,7 +1,7 @@
 //! Tunable parameters for the vertical-IM feature filter (Stage 1 of ALGORITHM.md).
 
-/// Knobs for [`crate::filter`]. Defaults match the tuned PXD070049 benchmark
-/// configuration (`benchmark/config/dnoise.toml`).
+/// Knobs for [`crate::filter`]. Defaults match the PXD070049 benchmark
+/// configuration (run with dnoise 0.4.0).
 #[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct FilterParams {
     /// Column half-width in TOF indices: window spans `[c - w, c + w]`.
@@ -37,8 +37,8 @@ impl Default for FilterParams {
 /// weak m/z halo flanking bright ions. Each point is compared to the maximum
 /// intensity of its surrounding box *excluding its own TOF column*, and dropped
 /// if below `peak_fraction` of that reference. Operates in integer
-/// `(scan, TOF index)` space. Defaults match the tuned PXD070049 benchmark
-/// configuration (`benchmark/config/dnoise.toml`).
+/// `(scan, TOF index)` space. The PXD070049 benchmark (dnoise 0.4.0)
+/// used `peak_fraction` 0.15. The default is 0.10 since 0.5.0.
 #[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct HaloParams {
     /// Drop a peak below this fraction of the off-column box-max reference.
