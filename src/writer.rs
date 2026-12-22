@@ -1,7 +1,7 @@
 //! Orchestration: copy the source `.d`, rewrite `analysis.tdf_bin` with filtered
 //! frames (re-encoded as type 2), and fix up the `analysis.tdf` SQLite database.
 
-use crate::codec::try_encode_frame_type2;
+use crate::codec::{record_from_payload, try_encode_frame_type2};
 use crate::crop::CropGate;
 use crate::dia_ms1::DiaMs1Gate;
 use crate::error::{DnoiseError, Result};
@@ -744,10 +744,14 @@ fn read_flat(reader: &FrameReader, j: usize) -> dnoise_core::Result<FlatFrame> {
     reader
         .get(j)
         .map(|f| FlatFrame::from_frame(&f))
-        .map_err(|e| dnoise_core::Error::FrameRead {
-            index: j,
-            message: e.to_string(),
-        })
+        .map_err(|e| read_error(j, &e))
+}
+
+fn read_error(index: usize, e: &crate::tsr::FrameReaderError) -> dnoise_core::Error {
+    dnoise_core::Error::FrameRead {
+        index,
+        message: e.to_string(),
+    }
 }
 
 /// Thin file-writer wrapper over [`Denoiser::process`]: decode the frame's
@@ -760,11 +764,32 @@ fn process_frame(
     i: usize,
     cancel: Option<&AtomicBool>,
 ) -> Result<ProcessedFrame> {
-    let d = denoiser.process(i, &|j| read_flat(reader, j), cancel)?;
+    // A frame no stage touches is still decoded, for its statistics and so that
+    // damage is found, but its stored record is copied instead of re-encoded.
+    let copy = denoiser.leaves_unchanged(i);
+    let payload = std::cell::RefCell::new(Vec::new());
+    let read = |j: usize| {
+        if !copy {
+            return read_flat(reader, j);
+        }
+        let (frame, stored) = reader.get_with_payload(j).map_err(|e| read_error(j, &e))?;
+        payload.replace(stored);
+        Ok(FlatFrame::from_frame(&frame))
+    };
+    let d = denoiser.process(i, &read, cancel)?;
     let num_peaks = d.survivors.len() as u64;
     let summed_intensities: u64 = d.survivors.iter().map(|&(_, _, it)| it as u64).sum();
     let max_intensity = d.survivors.iter().map(|&(_, _, it)| it).max().unwrap_or(0);
-    let record = try_encode_frame_type2(d.num_scans, &d.survivors)?;
+    let copied = (copy && num_peaks == d.raw_points)
+        .then(|| record_from_payload(d.num_scans, d.survivors.len(), &payload.borrow()))
+        .flatten();
+    let record = match copied {
+        Some(record) => record,
+        None => try_encode_frame_type2(d.num_scans, &d.survivors)?,
+    };
+    debug_assert!(
+        !copy || crate::codec::decode_frame_type2(&record).unwrap() == (d.num_scans, d.survivors)
+    );
     Ok(ProcessedFrame {
         neighbor_usage: d.neighbor_usage,
         frame_id: d.frame_id,

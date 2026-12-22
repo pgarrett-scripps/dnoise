@@ -130,6 +130,29 @@ pub fn encode_empty_frame_type2(num_scans: usize) -> Vec<u8> {
     record
 }
 
+/// The stored record around `payload`, or `None` unless it is one zstd frame
+/// that states the exact decompressed size of `num_scans` scans and
+/// `num_points` points. [`encode_frame_type2`] always writes that size and
+/// Bruker's reader needs it, so any other payload has to be encoded again.
+pub(crate) fn record_from_payload(
+    num_scans: usize,
+    num_points: usize,
+    payload: &[u8],
+) -> Option<Vec<u8>> {
+    use zstd::zstd_safe::{find_frame_compressed_size, get_frame_content_size};
+    let size = 4 * (num_scans as u64 + 2 * num_points as u64);
+    if get_frame_content_size(payload).ok()? != Some(size)
+        || find_frame_compressed_size(payload).ok()? != payload.len()
+    {
+        return None;
+    }
+    let mut record = Vec::with_capacity(HEADER_BYTES + payload.len());
+    record.extend_from_slice(&u32::try_from(record.capacity()).ok()?.to_le_bytes());
+    record.extend_from_slice(&u32::try_from(num_scans).ok()?.to_le_bytes());
+    record.extend_from_slice(payload);
+    Some(record)
+}
+
 /// Decode a type-2 record back to `(num_scans, points)`, where `points` are
 /// `(scan, tof, intensity)` triples in scan/TOF order. Faithful reimplementation
 /// of timsrust's read path; used for round-trip testing.
