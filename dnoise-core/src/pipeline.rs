@@ -371,11 +371,7 @@ impl<'a> Denoiser<'a> {
     /// emitted empty and marked `cropped`. `None`, or bounds without RT, keep all.
     pub fn set_rt_crop(&mut self, crop: Option<&CropParams>) {
         self.rt_keep = match crop {
-            Some(cp) if cp.has_rt() => {
-                let lo = cp.rt_min.map(|m| m * 60.0).unwrap_or(f64::NEG_INFINITY);
-                let hi = cp.rt_max.map(|m| m * 60.0).unwrap_or(f64::INFINITY);
-                self.meta.iter().map(|m| m.rt >= lo && m.rt <= hi).collect()
-            }
+            Some(cp) if cp.has_rt() => self.meta.iter().map(|m| cp.contains_rt(m.rt)).collect(),
             _ => vec![true; self.meta.len()],
         };
     }

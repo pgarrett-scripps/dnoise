@@ -56,6 +56,7 @@ pub fn grid() -> Vec<(usize, usize)> {
 
 /// MS1 frames to sample, as positions in the run's MS1 frame list.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Sampling {
     /// Positions (into the MS1 list) of the sampled frames, ascending.
     pub positions: Vec<usize>,
@@ -69,6 +70,12 @@ pub struct Sampling {
 /// A sampled frame `k` needs `k - far` and `k + far + 1` inside the run. Returns
 /// `None` when fewer than [`MIN_SAMPLE_FRAMES`] frames qualify (short run).
 pub fn sample_ms1(times: &[f64]) -> Option<Sampling> {
+    sample_ms1_where(times, |_| true)
+}
+
+/// [`sample_ms1`] over only the frames whose time satisfies `inside`. The
+/// frames a sampled one is compared with may lie outside.
+pub fn sample_ms1_where(times: &[f64], inside: impl Fn(f64) -> bool) -> Option<Sampling> {
     let n = times.len();
     if n < 3 {
         return None;
@@ -89,7 +96,9 @@ pub fn sample_ms1(times: &[f64]) -> Option<Sampling> {
     if n < 2 * far + 2 {
         return None;
     }
-    let candidates: Vec<usize> = (far + 1..n - far - 1).collect();
+    let candidates: Vec<usize> = (far + 1..n - far - 1)
+        .filter(|&k| inside(times[k]))
+        .collect();
     if candidates.len() < MIN_SAMPLE_FRAMES {
         return None;
     }
@@ -286,6 +295,7 @@ fn gap_keep_masks_sorted(frame: &FlatFrame, base: &FilterParams, gap: usize) -> 
 
 /// Running sums over the sampled frames of one run.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Tally {
     /// Points seen in the sampled frames.
     pub points: u64,
@@ -384,6 +394,7 @@ impl Tally {
 
 /// One grid setting's result on one run.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[non_exhaustive]
 pub struct SettingEstimate {
     /// Grid `min_feature_length`.
     pub min_feature_length: usize,
@@ -397,6 +408,7 @@ pub struct SettingEstimate {
 
 /// The chosen setting.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[non_exhaustive]
 pub struct AutoChoice {
     /// Chosen `min_feature_length`.
     pub min_feature_length: usize,
@@ -405,6 +417,18 @@ pub struct AutoChoice {
     /// True when the setting meets `limit` in every run; false when no setting
     /// did and the one with the highest worst-run estimate was taken.
     pub met_limit: bool,
+}
+
+impl Default for AutoChoice {
+    /// The filter's default setting, for when nothing could be estimated.
+    fn default() -> Self {
+        let d = FilterParams::default();
+        Self {
+            min_feature_length: d.min_feature_length,
+            max_internal_gap: d.max_internal_gap,
+            met_limit: false,
+        }
+    }
 }
 
 /// One setting for all runs: among settings whose estimate is `>= limit` in
@@ -738,6 +762,11 @@ mod tests {
         assert_eq!(sample_ms1(&t[..80]), None);
         assert_eq!(sample_ms1(&[]), None);
         assert_eq!(sample_ms1(&[0.0, 0.0, 0.0]), None);
+        // Only the time range asked for, compared with frames outside it.
+        let s = sample_ms1_where(&t, |x| (500.0..=700.0).contains(&x)).unwrap();
+        assert_eq!((s.far, s.positions.len()), (40, SAMPLE_FRAMES));
+        assert!(s.positions[0] >= 500 && *s.positions.last().unwrap() <= 700);
+        assert_eq!(sample_ms1_where(&t, |x| x < 45.0), None);
         // Few qualifying frames: all of them.
         let s = sample_ms1(&t[..100]).unwrap();
         assert_eq!(s.positions, (41..59).collect::<Vec<_>>());

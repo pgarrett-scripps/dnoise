@@ -15,12 +15,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|s| s.split(',').map(|x| x.trim().parse()).collect())
         .transpose()?;
     let t0 = std::time::Instant::now();
-    let r = dnoise::auto::estimate_run_at(
-        &input,
-        &FilterParams::default(),
-        positions.as_deref(),
-        None,
-    )?
+    let base = FilterParams::default();
+    let r = match positions {
+        Some(p) => dnoise::auto::estimate_run_at(&input, &base, &p),
+        None => dnoise::auto::estimate_run(&input, &base, None, None),
+    }?
     .ok_or("run could not be estimated")?;
     println!("L,gap,pts,est_far_i");
     for e in &r.settings {

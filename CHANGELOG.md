@@ -14,14 +14,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   measured about 40 s away) that each setting keeps, on 40 evenly spaced MS1
   frames. It reads no search result. The chosen values are recorded as plain
   settings. Identifications on DIA after auto mode are untested.
-- `dnoise-core`: new module `auto` (estimator, grid, choice rule). Additive.
-- `dnoise`: new module `auto` and `config::apply_auto`. Additive. `Config`
-  gains two optional fields that are never serialized when unset, so default
-  output and provenance are unchanged.
+- `dnoise-core`: new module `auto` (estimator, grid, choice rule) and
+  `CropParams::contains_rt`.
+- `dnoise`: new module `auto` and `config::apply_auto`.
+- `output::OutputClaim` and `denoise_claimed`: take an output's lock before
+  reading the input, for callers that choose settings from it first.
 - `batch::preflight_cancellable`: `preflight` with a cancellation token.
 - New dependency of the `cli` feature: `ctrlc`.
 
 ### Changed
+- **Breaking for library users who build `config::Config` field by field**: it
+  gains the fields `auto` and `auto_limit`, so a struct literal needs them or
+  `..Default::default()`. They are never serialized when unset, so default output
+  and provenance are unchanged.
 - MS/MS frames that no stage changes keep their stored record instead of being
   encoded again. They are still decoded, for the statistics and to find damage,
   with and without `--skip-validation`. The same holds for every frame of a
@@ -37,6 +42,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   support auto mode and which length and gap it uses instead.
 
 ### Fixed
+- **Two `--in-place` runs on one folder could denoise it twice.** A run read and
+  validated its input before it took the lock, so a second run started while the
+  first was still working could take the lock after it and denoise the result
+  again. Both reported success, and the original was gone. The lock is now taken
+  before anything reads the input, and the second run is refused at once. This
+  affects 0.7.0 and earlier.
+- A run whose input folder is replaced while it reads it (by an in-place run, for
+  example) now fails instead of installing an output that could mix the two.
 - **Ctrl-C left the output lock and the temporary folder behind**, and the
   rerun then failed with "cannot acquire output lock". The CLI and
   `dnoise batch` now stop cleanly in every phase (auto estimate, validation,

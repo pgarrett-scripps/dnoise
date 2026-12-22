@@ -340,3 +340,123 @@ fn path_problems_are_reported_before_the_estimate() {
         "report already exists",
     );
 }
+
+#[test]
+fn auto_limit_flag_works_with_auto_from_the_config_file() {
+    let root = tempfile::tempdir().unwrap();
+    let input = common::fixture(root.path(), "in.d", false);
+    let (config, report) = (root.path().join("c.toml"), root.path().join("r.json"));
+    std::fs::write(&config, "auto = true\n").unwrap();
+    ok(&cli()
+        .arg(&input)
+        .arg(root.path().join("out.d"))
+        .arg("--config")
+        .arg(&config)
+        .args(["--auto-limit", "80", "--report"])
+        .arg(&report)
+        .output()
+        .unwrap());
+    let value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    assert_eq!(value["auto"]["limit"], 80.0);
+}
+
+fn auto_report(input: &std::path::Path, args: &[&str]) -> serde_json::Value {
+    let root = tempfile::tempdir().unwrap();
+    let report = root.path().join("r.json");
+    ok(&cli()
+        .arg(input)
+        .args(["--auto", "--dry-run", "--report"])
+        .arg(&report)
+        .args(args)
+        .output()
+        .unwrap());
+    let value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    value["auto"].clone()
+}
+
+#[test]
+fn an_rt_crop_limits_the_sampled_frames_and_other_crops_do_not() {
+    let root = tempfile::tempdir().unwrap();
+    let input = repeated_signal(root.path(), "in.d");
+    let all = auto_report(&input, &[]);
+    assert_eq!(all["runs"][0]["frames_sampled"], 40);
+    // 130 frames a second apart, 40 s to the control frames: 41..=88 qualify,
+    // and 60 s to 72 s leaves 13 of them.
+    let cropped = auto_report(&input, &["--rt-min", "1", "--rt-max", "1.2"]);
+    assert_eq!(cropped["runs"][0]["frames_sampled"], 13);
+    assert_ne!(cropped["runs"][0]["settings"], all["runs"][0]["settings"]);
+    // Too few frames inside: the defaults, as for a short run.
+    let narrow = auto_report(&input, &["--rt-min", "1", "--rt-max", "1.1"]);
+    assert_eq!(narrow["fallback"], true);
+    let mz = auto_report(&input, &["--mz-min", "300", "--mz-max", "900"]);
+    assert_eq!(mz["runs"], all["runs"]);
+}
+
+/// The same ppm tolerance is another TOF width on another calibration. Such
+/// runs still form one dataset, each estimated with its own width.
+#[test]
+fn batch_auto_accepts_one_ppm_tolerance_across_calibrations() {
+    let root = tempfile::tempdir().unwrap();
+    let a = repeated_signal(root.path(), "a.d");
+    let b = repeated_signal(root.path(), "b.d");
+    rusqlite::Connection::open(b.join("analysis.tdf"))
+        .unwrap()
+        .execute(
+            "UPDATE GlobalMetadata SET Value='400000' WHERE Key='DigitizerNumSamples'",
+            [],
+        )
+        .unwrap();
+    let width = |d: &std::path::Path| dnoise::tof_half_width_for_ppm(d, 40.0, None).unwrap();
+    assert_ne!(width(&a), width(&b));
+    let manifest = root.path().join("m.json");
+    let write = |ppm_b: f64| {
+        std::fs::write(
+            &manifest,
+            serde_json::json!({"schema_version":1,"jobs":[
+                {"input":a,"output":root.path().join("a_out.d"),"config":{"auto":true,"mz_ppm":40.0}},
+                {"input":b,"output":root.path().join("b_out.d"),"config":{"auto":true,"mz_ppm":ppm_b}},
+            ]})
+            .to_string(),
+        )
+        .unwrap();
+    };
+    write(40.0);
+    let run = || {
+        cli()
+            .arg("batch")
+            .arg(&manifest)
+            .arg("--dry-run")
+            .output()
+            .unwrap()
+    };
+    let result = run();
+    ok(&result);
+    let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    for (i, d) in [&a, &b].into_iter().enumerate() {
+        let single = auto_report(d, &["--mz-ppm", "40"]);
+        assert_eq!(value["auto"]["runs"][i], single["runs"][0]);
+    }
+    write(41.0);
+    let result = run();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("share the other filter settings"));
+}
+
+/// The shipped example config works as it is, and says what auto needs.
+#[test]
+fn example_config_resolves_and_blocks_auto() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("dnoise.toml");
+    let root = tempfile::tempdir().unwrap();
+    let input = common::fixture(root.path(), "in.d", false);
+    let c = dnoise::config::Config::load(&path).unwrap();
+    assert!(c.resolve(&input).is_ok());
+    let result = cli()
+        .arg(&input)
+        .args(["--dry-run", "--auto", "--config"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&result.stderr).contains("do not set either with auto"));
+}

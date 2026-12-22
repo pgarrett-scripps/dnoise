@@ -8,12 +8,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dnoise_core::auto::{Sampling, Tally, gap_keep_masks, sample_ms1, sorted_by_tof, support_keys};
+use dnoise_core::auto::{Tally, gap_keep_masks, sample_ms1_where, sorted_by_tof, support_keys};
 use rayon::prelude::*;
 
 use crate::frame::FlatFrame;
 use crate::tsr::FrameReader;
-use crate::{DnoiseError, FilterParams, Result};
+use crate::{CropParams, DnoiseError, FilterParams, Result};
 
 pub use dnoise_core::auto::{
     AUTO_GAPS, AUTO_LENGTHS, AutoChoice, DEFAULT_LIMIT, SettingEstimate, choose, grid,
@@ -21,6 +21,7 @@ pub use dnoise_core::auto::{
 
 /// Estimates for every grid setting on one run.
 #[derive(Debug, Clone, serde::Serialize)]
+#[non_exhaustive]
 pub struct RunEstimate {
     /// Input `.d` folder.
     pub input: PathBuf,
@@ -32,6 +33,7 @@ pub struct RunEstimate {
 
 /// The outcome of auto mode for one dataset (one or more runs).
 #[derive(Debug, Clone, serde::Serialize)]
+#[non_exhaustive]
 pub struct AutoOutcome {
     /// Required percent of estimated real signal kept.
     pub limit: f64,
@@ -46,14 +48,18 @@ pub struct AutoOutcome {
     pub fallback: bool,
 }
 
-/// Estimate every grid setting on one run, sampling MS1 frames evenly.
-/// `Ok(None)` when the run is too short or has no repeated MS1 signal.
+/// Estimate every grid setting on one run, sampling MS1 frames evenly, within
+/// the retention-time bounds of `crop` if it has any. Nothing else of the run's
+/// recipe enters: not the crop's m/z, mobility or intensity bounds, not the MS1
+/// gates, not the halo filter. `Ok(None)` when the run (or the time range) is
+/// too short or has no repeated MS1 signal.
 pub fn estimate_run(
     input: &Path,
     base: &FilterParams,
+    crop: Option<&CropParams>,
     cancel: Option<&AtomicBool>,
 ) -> Result<Option<RunEstimate>> {
-    estimate_run_at(input, base, None, cancel)
+    estimate(input, base, crop, None, cancel)
 }
 
 /// As [`estimate_run`], sampling the given MS1 positions (0-based positions in
@@ -62,13 +68,23 @@ pub fn estimate_run(
 pub fn estimate_run_at(
     input: &Path,
     base: &FilterParams,
+    positions: &[usize],
+) -> Result<Option<RunEstimate>> {
+    estimate(input, base, None, Some(positions), None)
+}
+
+fn estimate(
+    input: &Path,
+    base: &FilterParams,
+    crop: Option<&CropParams>,
     positions: Option<&[usize]>,
     cancel: Option<&AtomicBool>,
 ) -> Result<Option<RunEstimate>> {
     let meta = crate::tdf::read_frame_meta(&input.join("analysis.tdf"))?;
     let ms1: Vec<usize> = (0..meta.len()).filter(|&j| meta[j].is_ms1()).collect();
     let times: Vec<f64> = ms1.iter().map(|&j| meta[j].rt).collect();
-    let Some(mut s) = sample_ms1(&times) else {
+    let inside = |t: f64| crop.is_none_or(|c| c.contains_rt(t));
+    let Some(mut s) = sample_ms1_where(&times, inside) else {
         return Ok(None);
     };
     if let Some(p) = positions {
@@ -77,10 +93,7 @@ pub fn estimate_run_at(
                 "auto: sampled MS1 position too close to the run edge".into(),
             ));
         }
-        s = Sampling {
-            positions: p.to_vec(),
-            far: s.far,
-        };
+        s.positions = p.to_vec();
     }
     let reader = FrameReader::new(input).map_err(|e| DnoiseError::OpenFrames(e.to_string()))?;
     // Every part below starts by reading a frame, so this check covers them all.
@@ -141,13 +154,14 @@ pub fn estimate_run_at(
     }))
 }
 
-/// Choose one setting for all `inputs`. Runs that cannot be read or estimated
-/// are skipped with a warning; if none can be estimated, the defaults are used.
-pub fn choose_for(
+/// Choose one setting for all `inputs`, estimating input `i` with `estimate(i)`.
+/// Runs that cannot be read or estimated are skipped with a warning; if none can
+/// be estimated, the defaults are used.
+#[cfg(feature = "config")]
+pub(crate) fn choose_for(
     inputs: &[&Path],
-    base: &FilterParams,
     limit: f64,
-    cancel: Option<&AtomicBool>,
+    mut estimate: impl FnMut(usize) -> Result<Option<RunEstimate>>,
 ) -> Result<AutoOutcome> {
     if !(limit > 0.0 && limit <= 100.0) {
         return Err(DnoiseError::InvalidInput(format!(
@@ -156,8 +170,9 @@ pub fn choose_for(
     }
     let mut runs = Vec::new();
     let mut skipped = Vec::new();
-    for input in inputs {
-        let estimate = match estimate_run(input, base, cancel) {
+    for (i, input) in inputs.iter().enumerate() {
+        tracing::info!(input = %input.display(), "auto: estimating");
+        let estimate = match estimate(i) {
             Err(DnoiseError::Cancelled) => return Err(DnoiseError::Cancelled),
             Err(e) => {
                 tracing::warn!(input = %input.display(), "auto: run not estimated: {e}");
@@ -183,7 +198,8 @@ pub fn choose_for(
             None => {
                 tracing::warn!(
                     input = %input.display(),
-                    "auto: too few MS1 frames or no repeated MS1 signal; run not estimated"
+                    "auto: too few MS1 frames (inside the RT crop, if any) or no repeated MS1 signal; \
+                     run not estimated"
                 );
                 skipped.push(input.to_path_buf());
             }
@@ -193,20 +209,13 @@ pub fn choose_for(
     let (choice, fallback) = match choose(&per_run, limit) {
         Some(c) => (c, false),
         None => {
-            let d = FilterParams::default();
+            let d = AutoChoice::default();
             tracing::warn!(
                 min_feature_length = d.min_feature_length,
                 max_internal_gap = d.max_internal_gap,
                 "auto: no run could be estimated; using the default setting"
             );
-            (
-                AutoChoice {
-                    min_feature_length: d.min_feature_length,
-                    max_internal_gap: d.max_internal_gap,
-                    met_limit: false,
-                },
-                true,
-            )
+            (d, true)
         }
     };
     if !fallback && !choice.met_limit {

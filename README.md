@@ -145,16 +145,21 @@ table or search result is read, so DDA and DIA runs are treated the same.
 - **One setting per dataset.** In `dnoise batch`, every job with
   `"auto": true` shares one setting: the fewest mean kept points among settings
   that reach the limit in every run (else the highest worst-run estimate). Those
-  jobs must share `auto_limit` and the other filter settings.
+  jobs must share `auto_limit` and the other filter settings. With `mz_ppm` each
+  run is estimated with the TOF width of its own calibration.
 - **Reproducible with plain flags.** The chosen length and gap are written to
   `dnoise.config.toml` and `dnoise.provenance.json` like any explicit setting,
   and logged with every run's estimates. `--report` adds an `auto` section.
 - **Conflicts and fallbacks.** An explicit length or gap together with `--auto`
-  is an error. A run that cannot be read, has too few MS1 frames or no
+  is an error, so remove both from a config file (the example
+  [dnoise.toml](dnoise.toml) sets them) before turning auto on. A run that cannot be read, has too few MS1 frames or no
   repeated MS1 signal is left out of the estimate with a warning. If no run can be estimated, the defaults are used.
 - **Validation.** Checked against precursor positions on DDA and DIA runs, and
   against Sage identifications and label-free quantification on DDA runs only.
   Identifications on DIA after auto mode are untested.
+- **What the estimate covers.** The streak filter only. The MS1 gates, the halo
+  filter and any m/z, mobility or intensity crop are not part of it. With a
+  retention-time crop only frames inside it are sampled.
 
 Config-file keys: `auto = true`, `auto_limit = 90`.
 

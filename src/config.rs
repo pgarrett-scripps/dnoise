@@ -598,9 +598,10 @@ impl Config {
 /// auto keys, so the config resolves and records like plain flags. Returns
 /// `None` when no config asks for auto. An explicit length or gap together with
 /// auto is an error, as are different limits or filter settings within the
-/// dataset. A job whose input or config cannot be read is left out of the
+/// dataset. With `mz_ppm` the settings are the same when the ppm values are, and
+/// each run is estimated with the TOF width that is for its own calibration. A job whose input or config cannot be read is left out of the
 /// estimate with a warning; it gets the chosen setting and fails on its own when
-/// it runs. Run it inside the job's thread pool to bound its threads. `cancel`
+/// it runs. Each run is estimated in its config's own thread pool. `cancel`
 /// stops the estimate as [`crate::RunOptions::cancel`] stops a run.
 pub fn apply_auto(
     jobs: &mut [(&Path, &mut Config)],
@@ -629,41 +630,43 @@ pub fn apply_auto(
         }
         limit = Some(l);
     }
-    let mut base: Option<FilterParams> = None;
-    let mut inputs: Vec<&Path> = Vec::new();
+    // The filter settings as configured: a ppm tolerance stays in ppm, because
+    // the TOF width it stands for depends on each run's calibration.
+    let mut shared = None;
+    let mut runs: Vec<(&Path, Config, ResolvedConfig)> = Vec::new();
     let mut unreadable = Vec::new();
     for &i in &auto {
         let (input, c) = &jobs[i];
-        let f = match c.without_auto().resolve(input) {
-            Ok(r) => r.filter,
+        let plain = c.without_auto();
+        let r = match plain.resolve(input) {
+            Ok(r) => r,
             Err(e) => {
                 tracing::warn!(input = %input.display(), "auto: run not estimated: {e}");
                 unreadable.push(input.to_path_buf());
                 continue;
             }
         };
-        if base.is_some_and(|b| {
-            (
-                b.mz_half_width,
-                b.min_window_intensity,
-                b.min_feature_intensity,
-                b.num_iterations,
-            ) != (
-                f.mz_half_width,
-                f.min_window_intensity,
-                f.min_feature_intensity,
-                f.num_iterations,
-            )
-        }) {
+        let f = &r.filter;
+        let settings = (
+            plain.mz_ppm.map(|ppm| (ppm, plain.mz_ppm_ref)),
+            plain.mz_ppm.is_none().then_some(f.mz_half_width),
+            f.min_window_intensity,
+            f.min_feature_intensity,
+            f.num_iterations,
+        );
+        if shared.is_some_and(|s| s != settings) {
             return Err(DnoiseError::InvalidInput(
                 "auto jobs in one batch must share the other filter settings".into(),
             ));
         }
-        base = Some(f);
-        inputs.push(input);
+        shared = Some(settings);
+        runs.push((input, plain, r));
     }
-    let mut outcome =
-        crate::auto::choose_for(&inputs, &base.unwrap_or_default(), limit.unwrap(), cancel)?;
+    let inputs: Vec<&Path> = runs.iter().map(|r| r.0).collect();
+    let mut outcome = crate::auto::choose_for(&inputs, limit.unwrap(), |i| {
+        let (input, config, r) = &runs[i];
+        config.in_thread_pool(|| crate::auto::estimate_run(input, &r.filter, Some(&r.crop), cancel))
+    })?;
     outcome.skipped.extend(unreadable);
     for &i in &auto {
         let c = &mut jobs[i].1;

@@ -323,6 +323,13 @@ impl CropParams {
     pub fn has_rt(&self) -> bool {
         self.rt_min.is_some() || self.rt_max.is_some()
     }
+
+    /// Whether a frame at `seconds` lies inside the retention-time bounds
+    /// (given in minutes, both inclusive).
+    pub fn contains_rt(&self, seconds: f64) -> bool {
+        self.rt_min.is_none_or(|m| seconds >= m * 60.0)
+            && self.rt_max.is_none_or(|m| seconds <= m * 60.0)
+    }
 }
 
 #[cfg(test)]
