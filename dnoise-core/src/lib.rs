@@ -52,6 +52,7 @@ pub mod error;
 pub mod filter;
 pub mod frame;
 pub mod halo;
+mod kernel;
 pub mod mobility;
 pub mod msms;
 pub mod neighbor;
