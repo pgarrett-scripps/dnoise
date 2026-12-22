@@ -20,8 +20,8 @@ dnoise <INPUT.d> --in-place [options]
 ```
 
 By default the source folder is never modified. A new `.d` is written with a rewritten
-`analysis.tdf_bin` (re-encoded as compression **type 2**) and an updated
-`analysis.tdf` (`Frames.TimsId/NumPeaks/MaxIntensity/SummedIntensities` and
+`analysis.tdf_bin` (compression **type 2**, where MS/MS frames that no stage
+changes keep their stored record) and an updated `analysis.tdf` (`Frames.TimsId/NumPeaks/MaxIntensity/SummedIntensities` and
 `GlobalMetadata.TimsCompressionType`). The leading reserved header that Bruker
 places before the first frame (the smallest `Frames.TimsId`, often 64 bytes) is
 copied verbatim and all rewritten offsets are shifted past it, so the output is

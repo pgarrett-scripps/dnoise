@@ -22,6 +22,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - New dependency of the `cli` feature: `ctrlc`.
 
 ### Changed
+- MS/MS frames that no stage changes keep their stored record instead of being
+  encoded again. They are still decoded, for the statistics and to find damage,
+  with and without `--skip-validation`. The same holds for every frame of a
+  crop-only run cropped by retention time alone. Points, metadata and statistics
+  are unchanged. The bytes of those records, `Frames.TimsId` and the size of
+  `analysis.tdf_bin` (`output_binary_bytes`) are not.
+- The streak filter (`filter_once`, `filter_iterated`) runs on a faster kernel,
+  shared with auto mode. The kept points are identical.
+- `dnoise-core`: new `Denoiser::leaves_unchanged`.
 - `dnoise batch` prints warnings on stderr (it printed none before). stdout
   still carries only the result JSON.
 - GUI: loading a config with `auto = true` now says that the app does not
