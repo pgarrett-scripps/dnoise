@@ -111,3 +111,95 @@ fn damaged_msms_frame_fails_without_validation_too() {
     );
     assert!(!out.exists());
 }
+
+fn decoded(d: &Path, id: i64) -> Vec<(u32, u32, u32)> {
+    decode_frame_type2(&record(d, id)).unwrap().1
+}
+
+/// Whatever is copied or encoded, every written frame holds exactly the points
+/// the pipeline returns for it.
+#[test]
+fn written_frames_hold_the_points_of_the_pipeline() {
+    let root = tempfile::tempdir().unwrap();
+    let smooth = dnoise::SmoothParams::default();
+    let msms = dnoise::MsmsFilterParams::default();
+    let window = dnoise::DiaWindowParams::default();
+    let mut near = Stages::default();
+    near.neighbors.dia_radius = 1;
+    near.denoise_msms = Some(&msms);
+    let configs = [
+        ("default", Stages::default()),
+        (
+            "smooth",
+            Stages {
+                smooth: Some(&smooth),
+                ..Default::default()
+            },
+        ),
+        (
+            "all frames",
+            Stages {
+                filter_all_frames: true,
+                dia_window: Some(&window),
+                ..Default::default()
+            },
+        ),
+        (
+            "msms",
+            Stages {
+                denoise_msms: Some(&msms),
+                dia_per_window: true,
+                ..Default::default()
+            },
+        ),
+        ("neighbors", near),
+    ];
+    for dia in [false, true] {
+        let input = common::fixture(root.path(), if dia { "dia.d" } else { "dda.d" }, dia);
+        for (name, stages) in &configs {
+            let params = FilterParams::default();
+            let out = root.path().join(format!("{dia}_{name}.d"));
+            let options = RunOptions::default();
+            denoise_with_options(&input, &out, &params, stages, &options, |_| {}).unwrap();
+            let run = dnoise::RunContext::open(&input, &params, stages).unwrap();
+            for i in 0..4 {
+                let want = run.process(i).unwrap().survivors;
+                assert_eq!(
+                    decoded(&out, i as i64 + 1),
+                    want,
+                    "{name} dia={dia} frame {i}"
+                );
+            }
+        }
+    }
+}
+
+/// Cropping by retention time alone touches no point of the frames inside, MS1
+/// included.
+#[test]
+fn rt_only_crop_copies_the_records_inside_and_empties_the_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let input = common::fixture(root.path(), "in.d", false);
+    let stored = recompress_frame_2(&input, |b| {
+        let mut z = zstd::bulk::Compressor::new(1).unwrap();
+        z.include_checksum(true).unwrap();
+        z.compress(b).unwrap()
+    });
+    // Frames are at 10, 20, 30 and 40 s.
+    let crop = CropParams {
+        rt_min: Some(15.0 / 60.0),
+        rt_max: Some(35.0 / 60.0),
+        ..Default::default()
+    };
+    let options = RunOptions {
+        crop: Some(&crop),
+        crop_only: true,
+        ..Default::default()
+    };
+    let out = root.path().join("out.d");
+    run(&input, &out, &options).unwrap();
+    assert_eq!(record(&out, 2), stored);
+    assert_eq!(record(&out, 3), record(&input, 3));
+    assert_eq!(decoded(&out, 1), vec![]);
+    assert_eq!(decoded(&out, 4), vec![]);
+}
