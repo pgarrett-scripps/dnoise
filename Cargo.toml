@@ -16,7 +16,7 @@ readme = "README.md"
 license = "MIT"
 keywords = ["mass-spectrometry", "proteomics", "timstof", "denoising", "bruker"]
 categories = ["science", "command-line-utilities"]
-exclude = ["/.github", "/dnoise-gui", "/dnoise-core"]
+exclude = ["/.github", "/dnoise-gui", "/dnoise-core", "/experiments"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -37,7 +37,6 @@ cli = [
 # On-disk `dnoise.toml` config (the `config` module). Adds TOML support. The
 # CLI needs it; the GUI opts in explicitly to share the same schema.
 config = ["dep:toml"]
-ctrlc = ["dep:ctrlc"]
 
 [[bin]]
 name = "dnoise"
