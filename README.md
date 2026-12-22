@@ -152,11 +152,14 @@ table or search result is read, so DDA and DIA runs are treated the same.
   and logged with every run's estimates. `--report` adds an `auto` section.
 - **Conflicts and fallbacks.** An explicit length or gap together with `--auto`
   is an error, so remove both from a config file (the example
-  [dnoise.toml](dnoise.toml) sets them) before turning auto on. A run that cannot be read, has too few MS1 frames or no
-  repeated MS1 signal is left out of the estimate with a warning. If no run can be estimated, the defaults are used.
+  [dnoise.toml](dnoise.toml) sets them) before turning auto on. A run that
+  cannot be read, has too few MS1 frames or no repeated MS1 signal is left out of
+  the estimate with a warning. If no run can be estimated, the defaults are used.
 - **Validation.** Checked against precursor positions on DDA and DIA runs, and
   against Sage identifications and label-free quantification on DDA runs only.
-  Identifications on DIA after auto mode are untested.
+  Identifications on DIA after auto mode are untested. Scripts and results are on
+  the [results/auto-mode](https://github.com/pgarrett-scripps/dnoise/tree/results/auto-mode/experiments)
+  branch.
 - **What the estimate covers.** The streak filter only. The MS1 gates, the halo
   filter and any m/z, mobility or intensity crop are not part of it. With a
   retention-time crop only frames inside it are sampled.

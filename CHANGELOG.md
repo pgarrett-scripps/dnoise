@@ -47,7 +47,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   first was still working could take the lock after it and denoise the result
   again. Both reported success, and the original was gone. The lock is now taken
   before anything reads the input, and the second run is refused at once. This
-  affects 0.7.0 and earlier.
+  affects 0.4.0 to 0.7.0.
 - A run whose input folder is replaced while it reads it (by an in-place run, for
   example) now fails instead of installing an output that could mix the two.
 - **Ctrl-C left the output lock and the temporary folder behind**, and the
