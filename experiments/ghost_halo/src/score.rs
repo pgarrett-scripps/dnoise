@@ -15,7 +15,7 @@
 use dnoise::frame::FlatFrame;
 use dnoise::tsr::{ConvertableDomain, FrameReader, MetadataReader, Tof2MzConverter};
 use dnoise::{HaloParams, RunContext, config::Config};
-use dnoise_core::ghost::{GhostLearner, GhostProfile, MZ_EDGES};
+use dnoise_core::ghost::{GhostLearner, GhostProfile, MZ_EDGES, Tuning};
 use dnoise_core::halo::horizontal_halo_keep_mask;
 use dnoise_core::halo_learned::select_pairs;
 use rayon::prelude::*;
@@ -142,7 +142,24 @@ fn main() {
                 x
             },
         );
-    let profile: GhostProfile = learner.finish();
+    // TUNE="reach=60,past=0": a variant of the rules, for the tuning round.
+    let mut tuning = Tuning::default();
+    let variant = std::env::var("TUNE").unwrap_or_default();
+    for (k, v) in variant.split(',').filter_map(|x| x.split_once('=')) {
+        let v: f64 = v.parse().unwrap();
+        match k {
+            "reach" => tuning.reach = v as i64,
+            "centre" => tuning.centre = v,
+            "past" => tuning.past = v > 0.0,
+            "iso" => tuning.iso_points = v > 0.0,
+            "ratio" => tuning.ratio = v,
+            "share" => tuning.share = v,
+            "yield" => tuning.min_yield = v,
+            "apart" => tuning.apart = v as usize,
+            _ => panic!("unknown rule {k}"),
+        }
+    }
+    let profile: GhostProfile = learner.finish_with(tuning);
     let learn_s = t0.elapsed().as_secs_f64();
     println!(
         "== {label}: {} parents, {} ghosts, learned in {learn_s:.1} s, usable {}",
@@ -187,6 +204,9 @@ fn main() {
         ("default", 5, 2),
         ("auto", pick.min_feature_length, pick.max_internal_gap),
     ] {
+        if name == "auto" && !variant.is_empty() {
+            continue;
+        }
         let mut p = base.filter;
         p.min_feature_length = len;
         p.max_internal_gap = gap;
@@ -343,6 +363,14 @@ fn main() {
                 .map(|d| h[l * 2 * NB + (d + D) as usize] + h[(l * 2 + 1) * NB + (d + D) as usize])
                 .sum::<f64>()
         };
+        println!(
+            "ROW\t{label}\t{name}\t{variant}\t{}\t{:.4}\t{:.4}\t{:.3}\t{:.3}",
+            profile.ghosts.len(),
+            100.0 * t[4 + 3 * sig] / t[3 + 3 * sig].max(1.0),
+            100.0 * t[5 + 3 * sig] / t[3 + 3 * sig].max(1.0),
+            at(2),
+            at(3)
+        );
         let pct = |c: usize, h: usize| 100.0 * t[4 + 3 * c + h] / t[3 + 3 * c].max(1.0);
         println!(
             "  [{name} L{len} G{gap}] removed of survivors: box {:.2}%, ghost {:.2}%",

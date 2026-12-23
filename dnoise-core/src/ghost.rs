@@ -33,12 +33,48 @@ pub const PARENT_INTENSITY: u32 = 1000;
 /// Largest distance between the centres of a ghost streak and its parent, scans.
 pub const CENTRE_TOL: f64 = 3.0;
 
+/// The rules under tuning. Not part of the interface.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub struct Tuning {
+    /// Scans either side of the apex a parent can extend.
+    pub reach: i64,
+    /// See [`CENTRE_TOL`].
+    pub centre: f64,
+    /// Keep a streak that runs on past the parent.
+    pub past: bool,
+    /// Protect isotope positions point by point, not ghost by ghost.
+    pub iso_points: bool,
+    /// Factor on the learned ratio.
+    pub ratio: f64,
+    /// Share of the excess below the ratio.
+    pub share: f64,
+    /// Least excess points per parent.
+    pub min_yield: f64,
+    /// Least distance between the peaks of two ghosts.
+    pub apart: usize,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self {
+            reach: 20,
+            centre: CENTRE_TOL,
+            past: true,
+            iso_points: false,
+            ratio: 1.0,
+            share: RATIO_SHARE,
+            min_yield: MIN_YIELD,
+            apart: 1,
+        }
+    }
+}
+
 const BANDS: usize = MZ_EDGES.len();
 const D: i64 = 300; // largest distance
 const OWN: i64 = 4; // nearer than this is the parent's own peak
 const ND: usize = 2 * D as usize + 1;
 const LEARN_SCANS: i64 = 2; // around the apex
-const REACH: i64 = 20; // scans either side of the apex a parent can extend
 const GAP: i64 = 2; // empty scans bridged in a streak
 const APEX_SCANS: i64 = 2;
 const APEX_TOF: i64 = 3;
@@ -226,18 +262,24 @@ impl GhostLearner {
 
     /// The ghosts found in everything added so far.
     pub fn finish(self) -> GhostProfile {
+        self.finish_with(Tuning::default())
+    }
+
+    #[doc(hidden)]
+    pub fn finish_with(&self, tuning: Tuning) -> GhostProfile {
         let mut ghosts = Vec::new();
         for g in 0..BANDS {
-            self.ghosts_of(g, &mut ghosts);
+            self.ghosts_of(g, &tuning, &mut ghosts);
         }
         GhostProfile {
             ghosts,
             parents: self.parents.iter().sum(),
             tof2mz: self.tof2mz,
+            tuning,
         }
     }
 
-    fn ghosts_of(&self, g: usize, out: &mut Vec<Ghost>) {
+    fn ghosts_of(&self, g: usize, tuning: &Tuning, out: &mut Vec<Ghost>) {
         if self.parents[g] == 0 {
             return;
         }
@@ -265,7 +307,7 @@ impl GhostLearner {
         let mut order: Vec<usize> = (0..ND)
             .filter(|&k| {
                 excess[k] > Z_MIN * count[k].sqrt()
-                    && excess[k] >= MIN_YIELD * self.parents[g] as f64
+                    && excess[k] >= tuning.min_yield * self.parents[g] as f64
                     && excess[k] >= STAND_OUT * nearby(k)
             })
             .collect();
@@ -273,10 +315,12 @@ impl GhostLearner {
         let own = |k: usize| on[k] - off[k];
         order.sort_by(|&a, &b| (excess[b].total_cmp(&excess[a])).then(own(b).total_cmp(&own(a))));
         let mut taken = vec![false; ND];
+        let mut peaks: Vec<usize> = Vec::new();
         for k in order {
-            if taken[k] {
+            if taken[k] || peaks.iter().any(|p| p.abs_diff(k) < tuning.apart) {
                 continue;
             }
+            peaks.push(k);
             // As wide as the excess stays above a third of its peak.
             let (mut lo, mut hi) = (k, k);
             let part = |j: usize| own(j) >= excess[k] / 9.0;
@@ -303,7 +347,7 @@ impl GhostLearner {
             let mut sum = 0.0;
             let last = extra.iter().position(|e| {
                 sum += e;
-                sum >= RATIO_SHARE * best
+                sum >= tuning.share * best
             });
             let Some(last) = last.filter(|_| best > 0.0) else {
                 continue;
@@ -326,6 +370,7 @@ pub struct GhostProfile {
     pub ghosts: Vec<Ghost>,
     parents: u64,
     tof2mz: Tof2MzConverter,
+    tuning: Tuning,
 }
 
 impl GhostProfile {
@@ -344,7 +389,9 @@ impl GhostProfile {
     pub fn apply(&self, frame: &FlatFrame, keep: &mut [bool]) {
         let f = ByScan::new(frame, Some(keep));
         let mut iso = vec![false; ND];
-        let mut profile = [0u32; 2 * REACH as usize + 1];
+        let tuning = &self.tuning;
+        let reach = tuning.reach;
+        let mut profile = vec![0u32; 2 * reach as usize + 1];
         let mut points: Vec<usize> = Vec::new();
         for (s, t, _) in f.parents() {
             let mz = self.tof2mz.convert(t as u32);
@@ -358,25 +405,28 @@ impl GhostProfile {
             let (mut first, mut last) = (s, s);
             for (end, step) in [(&mut first, -1), (&mut last, 1)] {
                 let mut v = s;
-                while (v - *end).abs() <= GAP + 1 && (v - s).abs() <= REACH {
+                while (v - *end).abs() <= GAP + 1 && (v - s).abs() <= reach {
                     let p = f.max(v, t - APEX_TOF, t + APEX_TOF);
                     if p > 0 {
-                        profile[(v - s + REACH) as usize] = p;
+                        profile[(v - s + reach) as usize] = p;
                         *end = v;
                     }
                     v += step;
                 }
             }
-            let parent = |v: i64| f64::from(profile[(v - s + REACH) as usize]);
+            let parent = |v: i64| f64::from(profile[(v - s + reach) as usize]);
             let centre = weighted_centre((first..=last).map(|v| (v, parent(v))));
             for x in self.ghosts.iter().filter(|x| x.band == g) {
                 let (from, to) = (i64::from(x.from), i64::from(x.to));
-                if (from..=to).any(|d| iso[(d + D) as usize]) {
+                if !tuning.iso_points && (from..=to).any(|d| iso[(d + D) as usize]) {
                     continue;
                 }
                 points.clear();
                 for v in first - GAP - 1..=last + GAP + 1 {
-                    points.extend(f.range(v, t + from, t + to));
+                    points.extend(
+                        f.range(v, t + from, t + to)
+                            .filter(|&j| !iso[(i64::from(f.tof[j]) - t + D) as usize]),
+                    );
                 }
                 for streak in points.chunk_by(|&a, &b| f.scan[b] - f.scan[a] <= GAP as u32 + 1) {
                     let scan = |j: usize| i64::from(f.scan[j]);
@@ -403,13 +453,13 @@ impl GhostProfile {
                             if occupied { p } else { 0.0 }
                         })
                         .sum::<f64>()
-                        * x.ratio;
+                        * x.ratio
+                        * tuning.ratio;
                     let middle =
                         weighted_centre(streak.iter().map(|&j| (scan(j), f64::from(f.int[j]))));
-                    if a >= first - 1
-                        && b <= last + 1
+                    if (!tuning.past || a >= first - 1 && b <= last + 1)
                         && own <= allowed
-                        && (middle - centre).abs() <= CENTRE_TOL
+                        && (middle - centre).abs() <= tuning.centre
                     {
                         for &j in streak {
                             keep[f.idx[j]] = false;
