@@ -23,6 +23,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - New dependency of the `cli` feature: `ctrlc`.
 
 ### Changed
+- `dnoise -h` lists the everyday options only. `dnoise --help` lists all of them,
+  grouped under headings. No option was renamed, removed or changed.
 - **Breaking for library users who build `config::Config` field by field**: it
   gains the fields `auto` and `auto_limit`, so a struct literal needs them or
   `..Default::default()`. They are never serialized when unset, so default output

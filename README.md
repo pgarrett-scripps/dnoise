@@ -73,7 +73,8 @@ reusable recipe). These files travel with the `.d` folder. See
 
 Every knob (filter parameters, per-gate control, region-of-interest cropping,
 smoothing and centroiding stages, logging) is documented in the
-**[full reference](docs/reference.md)** and in `dnoise --help`. The method
+**[full reference](docs/reference.md)** and in `dnoise --help`. `dnoise -h` lists
+only the everyday options. The method
 itself is described in [ALGORITHM.md](ALGORITHM.md).
 
 ## Library usage
