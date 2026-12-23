@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use dnoise_core::auto::{Tally, gap_keep_masks, sample_ms1_where, sorted_by_tof, support_keys};
 use rayon::prelude::*;
 
+use crate::filter::filter_iterated;
 use crate::frame::FlatFrame;
 use crate::tsr::FrameReader;
 use crate::{CropParams, DnoiseError, FilterParams, Result};
@@ -59,7 +60,7 @@ pub fn estimate_run(
     crop: Option<&CropParams>,
     cancel: Option<&AtomicBool>,
 ) -> Result<Option<RunEstimate>> {
-    estimate(input, base, crop, None, cancel)
+    estimate(input, base, crop, None, false, cancel)
 }
 
 /// As [`estimate_run`], sampling the given MS1 positions (0-based positions in
@@ -70,7 +71,7 @@ pub fn estimate_run_at(
     base: &FilterParams,
     positions: &[usize],
 ) -> Result<Option<RunEstimate>> {
-    estimate(input, base, None, Some(positions), None)
+    estimate(input, base, None, Some(positions), false, None)
 }
 
 fn estimate(
@@ -78,6 +79,7 @@ fn estimate(
     base: &FilterParams,
     crop: Option<&CropParams>,
     positions: Option<&[usize]>,
+    default_only: bool,
     cancel: Option<&AtomicBool>,
 ) -> Result<Option<RunEstimate>> {
     let meta = crate::tdf::read_frame_meta(&input.join("analysis.tdf"))?;
@@ -134,6 +136,24 @@ fn estimate(
                 || rayon::join(|| support(k - 1, k + 1), || support(k - far, k + far)),
                 || -> Result<(FlatFrame, Vec<Vec<bool>>)> {
                     let f = sorted_by_tof(&read(k)?);
+                    if default_only {
+                        let masks = grid()
+                            .into_iter()
+                            .map(|setting| {
+                                let p = FilterParams {
+                                    min_feature_length: setting.0,
+                                    max_internal_gap: setting.1,
+                                    ..*base
+                                };
+                                if is_default(setting) {
+                                    filter_iterated(&f, &p)
+                                } else {
+                                    vec![false; f.len()]
+                                }
+                            })
+                            .collect();
+                        return Ok((f, masks));
+                    }
                     let (m2, m4) = rayon::join(
                         || gap_keep_masks(&f, base, AUTO_GAPS[0]),
                         || gap_keep_masks(&f, base, AUTO_GAPS[1]),
@@ -172,40 +192,67 @@ pub struct SignalCheck {
     pub default_estimate: f64,
     /// True below [`LOW_SIGNAL_ESTIMATE`].
     pub low: bool,
-    /// Length auto mode would pick at its default limit.
-    pub auto_min_feature_length: usize,
-    /// Gap auto mode would pick at its default limit.
-    pub auto_max_internal_gap: usize,
+    /// The length and gap auto mode would pick at its default limit. Worked out only
+    /// when `low`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_choice: Option<AutoChoice>,
 }
 
 impl SignalCheck {
-    /// Judge the default setting from a run's estimates. `None` when they do not
-    /// include it.
-    pub fn new(run: &RunEstimate) -> Option<Self> {
-        let d = AutoChoice::default();
-        let of_default = run.settings.iter().find(|e| {
-            e.min_feature_length == d.min_feature_length && e.max_internal_gap == d.max_internal_gap
-        })?;
-        let pick = choose(std::slice::from_ref(&run.settings), DEFAULT_LIMIT)?;
-        Some(Self {
-            default_estimate: of_default.estimate,
-            low: of_default.estimate < LOW_SIGNAL_ESTIMATE,
-            auto_min_feature_length: pick.min_feature_length,
-            auto_max_internal_gap: pick.max_internal_gap,
-        })
+    /// Check one run, with the sampling of [`estimate_run`]. `Ok(None)` when it cannot
+    /// be estimated. The default alone is judged first, the other settings only when
+    /// it is too harsh, which saves time on every run it suits.
+    pub fn run(
+        input: &Path,
+        base: &FilterParams,
+        crop: Option<&CropParams>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<Option<Self>> {
+        let judged = estimate(input, base, crop, None, true, cancel)?;
+        let of_default = judged.and_then(|run| {
+            run.settings
+                .into_iter()
+                .find(|e| is_default((e.min_feature_length, e.max_internal_gap)))
+        });
+        let Some(default_estimate) = of_default.map(|e| e.estimate) else {
+            return Ok(None);
+        };
+        let low = default_estimate < LOW_SIGNAL_ESTIMATE;
+        let auto_choice = if low {
+            estimate_run(input, base, crop, cancel)?
+                .and_then(|run| choose(&[run.settings], DEFAULT_LIMIT))
+        } else {
+            None
+        };
+        Ok(Some(Self {
+            default_estimate,
+            low,
+            auto_choice,
+        }))
     }
 
     /// The warning for the user, if the defaults are too harsh for the run.
     pub fn warning(&self) -> Option<String> {
         self.low.then(|| {
-            format!(
+            let mut text = format!(
                 "the default settings would keep only about {:.0}% of this file's repeated MS1 \
-                 signal. This often happens with low-input samples. Try --auto (it would pick \
-                 length {}, gap {}).",
-                self.default_estimate, self.auto_min_feature_length, self.auto_max_internal_gap
-            )
+                 signal. This often happens with low-input samples. Try --auto",
+                self.default_estimate
+            );
+            if let Some(c) = &self.auto_choice {
+                text += &format!(
+                    " (it would pick length {}, gap {})",
+                    c.min_feature_length, c.max_internal_gap
+                );
+            }
+            text + "."
         })
     }
+}
+
+fn is_default((length, gap): (usize, usize)) -> bool {
+    let d = AutoChoice::default();
+    length == d.min_feature_length && gap == d.max_internal_gap
 }
 
 /// Choose one setting for all `inputs`, estimating input `i` with `estimate(i)`.

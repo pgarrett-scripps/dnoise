@@ -704,16 +704,16 @@ pub fn check_signal(
         return Ok(None);
     }
     let start = std::time::Instant::now();
-    let run = config.in_thread_pool(|| {
-        crate::auto::estimate_run(input, &resolved.filter, Some(&resolved.crop), cancel)
+    let check = config.in_thread_pool(|| {
+        crate::auto::SignalCheck::run(input, &resolved.filter, Some(&resolved.crop), cancel)
     });
-    let check = match run {
+    let check = match check {
         Err(DnoiseError::Cancelled) => return Err(DnoiseError::Cancelled),
         Err(e) => {
             tracing::debug!(input = %input.display(), "signal check: no estimate: {e}");
             None
         }
-        Ok(run) => run.as_ref().and_then(crate::auto::SignalCheck::new),
+        Ok(check) => check,
     };
     if let Some(c) = &check {
         tracing::info!(
