@@ -34,11 +34,8 @@ pub struct ActiveGates {
     pub dia_scan_varying: bool,
     /// Independent DIA MS/MS window filtering.
     pub dia_per_window: bool,
-    /// Experimental isotope rescue on MS1. Left out of the record when it did not
-    /// run, like the next two.
-    #[serde(skip_serializing_if = "is_false")]
-    pub iso_rescue: bool,
-    /// Experimental learned halo in place of the box halo on MS1.
+    /// Experimental learned halo in place of the box halo on MS1. Left out of
+    /// the record when it did not run, like the next one.
     #[serde(skip_serializing_if = "is_false")]
     pub halo_learned: bool,
     /// Experimental constant-background filter on MS1.

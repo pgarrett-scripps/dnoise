@@ -11,8 +11,8 @@
 //! edge, the times that fall outside the run are replaced by the next multiples
 //! of `d` on the other side (up to `5d`). `d` needs a run of `8d`, so that four
 //! such times always exist: a run with less than 16 min of MS1 uses an eighth of
-//! its span instead. Below a step of 30 s a reference could still show the same
-//! peptide, so on a run shorter than 4 min the filter does not run at all. A frame
+//! its span instead. Below a step of 60 s much of what matches is slow-eluting
+//! signal, so on a run shorter than 8 min the filter does not run at all. A frame
 //! without four references (a gap in the acquisition) keeps all its points.
 //!
 //! **What occupies a reference** is a point that survives the same MS1 stages
@@ -33,7 +33,7 @@ pub const REFERENCES: usize = 4;
 /// Step between references in seconds, on a run long enough for it.
 pub const STEP_SECONDS: f64 = 120.0;
 /// Shortest step; a run that needs a shorter one is not filtered.
-pub const MIN_STEP_SECONDS: f64 = 30.0;
+pub const MIN_STEP_SECONDS: f64 = 60.0;
 /// Most reference frames held for a run.
 pub const MAX_REFERENCE_FRAMES: usize = 256;
 
@@ -150,9 +150,7 @@ impl ConstantBackground {
         let sub = subset(frame, &kept);
         let mut constant = tof_order(&sub);
         for r in references {
-            let targets = constant
-                .iter()
-                .map(|&j| (sub.scan[j], i64::from(sub.tof[j])));
+            let targets = constant.iter().map(|&j| (sub.scan[j], sub.tof[j]));
             let hits = near_sweep(targets, &self.positions[r], SCAN_TOL, TOF_TOL);
             let mut hit = hits.into_iter();
             constant.retain(|_| hit.next() == Some(true));
@@ -209,10 +207,10 @@ mod tests {
 
     #[test]
     fn short_runs_scale_the_step_and_very_short_ones_are_refused() {
-        let b = background(&run(401, 1.0), |_| vec![]);
-        assert_eq!(b.plan.step, 50.0);
-        assert!((0..=400).all(|i| b.covers(100.0 + f64::from(i))));
-        assert_eq!(plan(&run(239, 1.0)), None);
+        let b = background(&run(481, 1.0), |_| vec![]);
+        assert_eq!(b.plan.step, 60.0);
+        assert!((0..=480).all(|i| b.covers(100.0 + f64::from(i))));
+        assert_eq!(plan(&run(480, 1.0)), None);
         assert_eq!(plan(&run(1, 1.0)), None);
         assert_eq!(plan(&[]), None);
     }

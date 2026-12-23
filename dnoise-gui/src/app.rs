@@ -312,7 +312,6 @@ impl DnoiseApp {
         ui.separator();
 
         ui.label("Optional MS1 filters (experimental, off by default)");
-        ui.checkbox(&mut s.iso_rescue, "Isotope rescue");
         ui.add_enabled(
             s.halo,
             egui::Checkbox::new(&mut s.halo_learned, "Learned halo (replaces the box)"),

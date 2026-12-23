@@ -124,7 +124,6 @@ pub struct Settings {
     pub halo_scan_half_width: usize,
 
     // --- Advanced: experimental optional MS1 filters ---
-    pub iso_rescue: bool,
     pub halo_learned: bool,
     pub constant_background: bool,
 
@@ -174,7 +173,6 @@ impl Default for Settings {
             halo_mz_idx_half_width: hp.mz_idx_half_width,
             halo_scan_half_width: hp.scan_half_width,
 
-            iso_rescue: false,
             halo_learned: false,
             constant_background: false,
 
@@ -323,7 +321,6 @@ impl Settings {
         }
         // Left out when off, as in the records of a run. The learned halo takes
         // the place of the box halo, so it goes away with it.
-        c.iso_rescue = self.iso_rescue.then_some(true);
         c.halo_learned = (self.halo && self.halo_learned).then_some(true);
         c.constant_background = self.constant_background.then_some(true);
         // Gates are only pinned when the user overrides the preset.
@@ -392,9 +389,6 @@ impl Settings {
         }
         if let Some(v) = c.halo_scan_half_width {
             self.halo_scan_half_width = v;
-        }
-        if let Some(v) = c.iso_rescue {
-            self.iso_rescue = v;
         }
         if let Some(v) = c.halo_learned {
             self.halo_learned = v;
@@ -548,7 +542,6 @@ mod tests {
         s.follow_preset_gates = false;
         s.ms1_polygon = true;
         s.crop_only = true;
-        s.iso_rescue = true;
         s.halo_learned = true;
 
         let c = s.to_config();
@@ -562,7 +555,7 @@ mod tests {
         assert!(!s2.follow_preset_gates);
         assert!(s2.ms1_polygon);
         assert!(s2.crop_only);
-        assert!(s2.iso_rescue && s2.halo_learned && !s2.constant_background);
+        assert!(s2.halo_learned && !s2.constant_background);
         assert_eq!(c.constant_background, None);
         s2.halo = false;
         assert_eq!(s2.to_config().halo_learned, None);

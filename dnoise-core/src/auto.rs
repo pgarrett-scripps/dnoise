@@ -167,7 +167,7 @@ pub fn support_keys(frames: &[&FlatFrame], base: &FilterParams) -> Vec<u64> {
 /// [`SUPPORT_TOF_RADIUS`] TOF indices? `keys` as from [`support_keys`].
 pub fn near(frame: &FlatFrame, keys: &[u64]) -> Vec<bool> {
     in_tof_order(frame, |f| {
-        let targets = (0..f.len()).map(|i| (f.scan[i], i64::from(f.tof[i])));
+        let targets = (0..f.len()).map(|i| (f.scan[i], f.tof[i]));
         near_sweep(targets, keys, SUPPORT_SCAN_RADIUS, SUPPORT_TOF_RADIUS)
     })
 }

@@ -86,8 +86,6 @@ pub struct Config {
     // Experimental optional MS1 filters, off by default. Left out of the
     // serialized form when unset, so records of other runs are unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub iso_rescue: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub halo_learned: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub constant_background: Option<bool>,
@@ -293,8 +291,6 @@ pub struct ResolvedConfig {
     pub dia_ms1: Option<DiaMs1WindowParams>,
     /// Resolved processing parameters.
     pub ms1_polygon: Option<Ms1PolygonParams>,
-    /// Resolved experimental MS1 isotope rescue.
-    pub iso_rescue: bool,
     /// Resolved experimental learned halo.
     pub halo_learned: bool,
     /// Resolved experimental constant-background filter.
@@ -331,7 +327,6 @@ impl ResolvedConfig {
             dda_window: self.dda_window.as_ref(),
             dia_ms1: self.dia_ms1.as_ref(),
             ms1_polygon: self.ms1_polygon.as_ref(),
-            iso_rescue: self.iso_rescue,
             halo_learned: self.halo_learned,
             constant_background: self.constant_background,
             mobility_scale: self.mobility_scale,
@@ -479,7 +474,6 @@ impl Config {
             dda_window,
             dia_ms1,
             ms1_polygon,
-            iso_rescue: self.iso_rescue.unwrap_or(false),
             halo_learned: self.halo_learned.unwrap_or(false),
             constant_background: self.constant_background.unwrap_or(false),
             mobility_scale: self.mobility_scale.unwrap_or_default(),
@@ -599,7 +593,6 @@ impl Config {
             c.ms1_polygon_overlap = Some(p.overlap);
         }
         // Written only when on, so records of other runs are unchanged.
-        c.iso_rescue = stages.iso_rescue.then_some(true);
         c.halo_learned = stages.halo_learned.then_some(true);
         c.constant_background = stages.constant_background.then_some(true);
         if let Some(crop) = options.crop {

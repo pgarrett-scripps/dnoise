@@ -272,11 +272,6 @@ struct Cli {
     #[arg(long, hide = true)]
     ms1_polygon_overlap_reach: Option<f64>,
 
-    /// Experimental, off by default: also keep MS1 points of shorter streaks
-    /// (length 3, gap 4) that have an isotope partner at m/z +-1.00336/z, z 2 or
-    /// 3, within 2 scans and 2 TOF indices.
-    #[arg(long)]
-    iso_rescue: bool,
     /// Experimental, off by default: learn the MS1 halo from this run instead of
     /// using the fixed --halo-* box. The box runs when the run gives too few
     /// parent ions.
@@ -284,7 +279,7 @@ struct Cli {
     halo_learned: bool,
     /// Experimental, off by default: drop MS1 points whose position (within 3
     /// scans and 2 TOF indices) is also occupied in all 4 reference frames 2 and 4
-    /// min before and after. Closer references on runs under 16 min, none under 4.
+    /// min before and after. Closer references on runs under 16 min, none under 8.
     #[arg(long)]
     constant_background: bool,
 
@@ -589,9 +584,6 @@ fn denoise() -> Result<()> {
     }
     if let Some(value) = cli.ms1_polygon_overlap_reach {
         cfg.ms1_polygon_overlap_reach = Some(value);
-    }
-    if cli.iso_rescue {
-        cfg.iso_rescue = Some(true);
     }
     if cli.halo_learned {
         cfg.halo_learned = Some(true);

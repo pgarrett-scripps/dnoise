@@ -737,7 +737,6 @@ fn run<F: FnMut(Progress)>(
                 && dia_per_window
                 && !crop_only
                 && (stages.filter_all_frames || denoise_msms.is_some()),
-            iso_rescue: denoiser.iso_rescue() && n_ms1 > 0,
             halo_learned: denoiser.halo_profile().is_some(),
             constant_background: denoiser.background().is_some(),
         },

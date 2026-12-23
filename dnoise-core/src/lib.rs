@@ -54,7 +54,6 @@ pub mod filter;
 pub mod frame;
 pub mod halo;
 pub mod halo_learned;
-pub mod iso_rescue;
 mod kernel;
 pub mod mobility;
 pub mod msms;

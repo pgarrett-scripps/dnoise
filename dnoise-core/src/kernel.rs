@@ -57,9 +57,9 @@ pub(crate) fn key(scan: u32, tof: u32) -> u64 {
 /// Per target `(scan, TOF)`: is any key within `ds` scans and `dt` TOF indices?
 /// `keys` are sorted [`key`] values, and the targets come in non-decreasing TOF
 /// order. One sweep over both, with a per-scan count of the keys inside the TOF
-/// window. A negative target TOF matches nothing.
+/// window.
 pub(crate) fn near_sweep(
-    targets: impl Iterator<Item = (u32, i64)>,
+    targets: impl Iterator<Item = (u32, u32)>,
     keys: &[u64],
     ds: u32,
     dt: u32,
@@ -71,9 +71,7 @@ pub(crate) fn near_sweep(
     let (mut lo, mut hi) = (0usize, 0usize);
     targets
         .map(|(scan, t)| {
-            if t < 0 {
-                return false;
-            }
+            let t = i64::from(t);
             while hi < keys.len() && kt(keys[hi]) <= t + i64::from(dt) {
                 cnt[ks(keys[hi])] += 1;
                 hi += 1;

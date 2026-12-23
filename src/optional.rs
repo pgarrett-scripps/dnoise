@@ -1,6 +1,5 @@
 //! What the experimental optional MS1 filters need from the whole run, read
-//! before the frames are processed: the m/z map (isotope rescue), a learned halo
-//! profile, and the reference frames of the constant-background filter.
+//! before the frames are processed: a learned halo profile and the reference frames of the constant-background filter.
 //!
 //! Frames are read in parallel and dropped as soon as they are used, so at most
 //! two decoded frames per thread are held at a time.
@@ -41,13 +40,10 @@ pub(crate) fn prepare(
 ) -> Result<Prepared> {
     let mut out = Prepared::default();
     let stages = *denoiser.stages();
-    let mut tof2mz = None;
-    if stages.iso_rescue || stages.halo_learned {
-        let md = MetadataReader::new(in_tdf).map_err(|e| DnoiseError::Metadata(e.to_string()))?;
-        tof2mz = Some(md.mz_converter);
-    }
     let mut profile = None;
-    if let Some(tof2mz) = tof2mz.filter(|_| stages.halo_learned) {
+    if stages.halo_learned {
+        let md = MetadataReader::new(in_tdf).map_err(|e| DnoiseError::Metadata(e.to_string()))?;
+        let tof2mz = md.mz_converter;
         let on = &*denoiser;
         let learner = select_pairs(denoiser.meta())
             .par_iter()
@@ -80,7 +76,6 @@ pub(crate) fn prepare(
         profile = Some(learned);
     }
     let plan = background::plan(denoiser.meta()).filter(|_| stages.constant_background);
-    denoiser.set_tof2mz(tof2mz);
     denoiser.set_halo_profile(profile);
     if !stages.constant_background {
         return Ok(out);

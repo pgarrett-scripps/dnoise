@@ -29,9 +29,10 @@
 
 use crate::convert::{ConvertableDomain, Tof2MzConverter};
 use crate::frame::FlatFrame;
-use crate::iso_rescue::ISOTOPE_SPACING;
 use crate::windows::FrameMeta;
 
+/// Mass difference between the 13C and 12C isotopologues (Da).
+pub const ISOTOPE_SPACING: f64 = 1.003_36;
 /// Fewer learned parents than this: the box halo runs instead.
 pub const MIN_PARENTS: u64 = 2000;
 /// Frame pairs to learn from.
