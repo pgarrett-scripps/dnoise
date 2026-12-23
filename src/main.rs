@@ -831,8 +831,9 @@ mod tests {
         let command = Cli::command();
         let mut everyday = Vec::new();
         for arg in command.get_arguments().filter(|a| !a.is_positional()) {
-            let heading = arg.get_help_heading().expect(arg.get_id().as_str());
+            let heading = arg.get_help_heading().unwrap_or("no heading");
             let short = !arg.is_hide_set() && !arg.is_hide_short_help_set();
+            assert_ne!(heading, "no heading", "{}", arg.get_id());
             assert_eq!(short, heading == EVERYDAY, "{}", arg.get_id());
             if short {
                 everyday.push(arg.get_long().unwrap());
