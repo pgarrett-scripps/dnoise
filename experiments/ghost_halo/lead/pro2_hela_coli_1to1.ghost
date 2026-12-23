@@ -1,0 +1,11 @@
+== pro2_hela_coli_1to1 ions 959 / 374  output points 473358
+  offset   +8: extra raw points per ion, m/z<650   4.43  >650   3.82 | left after default   0.57   0.72
+  offset  +38: extra raw points per ion, m/z<650   3.99  >650   0.01 | left after default  -0.03   0.00
+  offset +189: extra raw points per ion, m/z<650   1.68  >650   1.91 | left after default  -0.00  -0.04
+  offset +185: extra raw points per ion, m/z<650   1.21  >650   0.61 | left after default  -0.01   0.00
+  offset  +88: extra raw points per ion, m/z<650   0.63  >650   0.68 | left after default  -0.00   0.07
+  offset +133: extra raw points per ion, m/z<650   0.47  >650   0.29 | left after default  -0.05  -0.04
+  offset  -11: extra raw points per ion, m/z<650   0.33  >650   0.52 | left after default  -0.24  -0.19
+  offset -124: extra raw points per ion, m/z<650   0.37  >650   0.28 | left after default   0.08  -0.02
+  raw: extra points within 80: 16743, 80 to 300: 25804
+  default output: extra points within 80: -1389, 80 to 300: -2795

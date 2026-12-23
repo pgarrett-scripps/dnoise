@@ -1,0 +1,11 @@
+== scp_tcell_40 ions 889 / 415  output points 248355
+  offset   +8: extra raw points per ion, m/z<650   4.66  >650   4.11 | left after default   1.30   0.46
+  offset +227: extra raw points per ion, m/z<650   2.72  >650   2.51 | left after default   0.13   0.05
+  offset +237: extra raw points per ion, m/z<650   2.31  >650   1.18 | left after default   0.14   0.02
+  offset +233: extra raw points per ion, m/z<650   1.94  >650   1.18 | left after default   0.07   0.02
+  offset +100: extra raw points per ion, m/z<650   1.72  >650   0.49 | left after default   0.14   0.01
+  offset  +60: extra raw points per ion, m/z<650   1.33  >650   0.58 | left after default   0.00   0.00
+  offset  -35: extra raw points per ion, m/z<650   1.36  >650   0.21 | left after default   0.03   0.00
+  offset +144: extra raw points per ion, m/z<650   1.38  >650   0.04 | left after default   0.25   0.00
+  raw: extra points within 80: 24292, 80 to 300: 52804
+  default output: extra points within 80: 1477, 80 to 300: 3164

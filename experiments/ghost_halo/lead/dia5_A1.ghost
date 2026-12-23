@@ -1,0 +1,11 @@
+== dia5_A1 ions 359 / 465  output points 796714
+  offset  +47: extra raw points per ion, m/z<650   2.55  >650   2.25 | left after default  -0.00  -0.00
+  offset +132: extra raw points per ion, m/z<650   1.94  >650   1.04 | left after default   1.28   0.13
+  offset  +12: extra raw points per ion, m/z<650   2.18  >650  -0.17 | left after default  -0.07  -0.12
+  offset +278: extra raw points per ion, m/z<650   0.33  >650   0.97 | left after default  -0.02   0.29
+  offset +283: extra raw points per ion, m/z<650   0.58  >650   0.73 | left after default  -0.01   0.29
+  offset  +90: extra raw points per ion, m/z<650   0.45  >650   0.46 | left after default   0.24   0.29
+  offset +249: extra raw points per ion, m/z<650   0.20  >650   0.64 | left after default  -0.11   0.06
+  offset  +76: extra raw points per ion, m/z<650   0.50  >650   0.41 | left after default   0.00   0.00
+  raw: extra points within 80: 5023, 80 to 300: 16807
+  default output: extra points within 80: -1956, 80 to 300: 836

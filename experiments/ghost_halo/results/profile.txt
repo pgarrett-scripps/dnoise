@@ -1,0 +1,105 @@
+== ultra2_hye_15min ions 3168
+  offset +12
+    ion there: streaks 1311 | corr median 0.55 (q25 0.27), >=0.7  37% | |centre diff| median 0.79 q75 1.74 scans, <=1  58% | scans/parent 0.52 | points 15107 under parent 100%
+      points per ion by scan from the apex: 0.16 0.18 0.20 0.22 0.23 0.24 0.25 0.25 0.25 0.26 0.32 0.26 0.25 0.24 0.24 0.24 0.23 0.22 0.19 0.18 0.16
+    ion gone : streaks  605 | corr median 0.04 (q25 -0.18), >=0.7   1% | |centre diff| median 3.00 q75 5.11 scans, <=1  18% | scans/parent 0.19 | points  4093 under parent 100%
+      points per ion by scan from the apex: 0.07 0.07 0.07 0.07 0.07 0.07 0.06 0.06 0.06 0.07 0.06 0.06 0.06 0.06 0.06 0.06 0.05 0.05 0.05 0.04 0.06
+  offset +47
+    ion there: streaks 2205 | corr median 0.50 (q25 0.26), >=0.7  24% | |centre diff| median 0.74 q75 1.49 scans, <=1  61% | scans/parent 0.57 | points 26810 under parent 100%
+      points per ion by scan from the apex: 0.28 0.30 0.34 0.39 0.41 0.43 0.44 0.44 0.46 0.50 0.56 0.49 0.46 0.43 0.43 0.42 0.39 0.38 0.34 0.31 0.28
+    ion gone : streaks   18 | corr median -0.16 (q25 -0.30), >=0.7   0% | |centre diff| median 4.28 q75 7.37 scans, <=1  17% | scans/parent 0.14 | points   145 under parent  99%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00
+  offset +132
+    ion there: streaks 1285 | corr median 0.35 (q25 0.17), >=0.7   8% | |centre diff| median 0.93 q75 1.71 scans, <=1  53% | scans/parent 0.48 | points 13796 under parent 100%
+      points per ion by scan from the apex: 0.15 0.16 0.17 0.20 0.20 0.22 0.23 0.22 0.23 0.24 0.28 0.25 0.23 0.23 0.21 0.22 0.21 0.19 0.18 0.17 0.15
+    ion gone : streaks   50 | corr median -0.08 (q25 -0.26), >=0.7   0% | |centre diff| median 3.26 q75 5.45 scans, <=1  20% | scans/parent 0.19 | points   347 under parent 100%
+      points per ion by scan from the apex: 0.01 0.00 0.01 0.01 0.01 0.00 0.00 0.01 0.00 0.00 0.00 0.01 0.01 0.00 0.00 0.01 0.00 0.01 0.01 0.01 0.01
+  offset +100
+    ion there: streaks  194 | corr median 0.12 (q25 -0.05), >=0.7   0% | |centre diff| median 1.65 q75 2.91 scans, <=1  35% | scans/parent 0.24 | points  1334 under parent 100%
+      points per ion by scan from the apex: 0.02 0.02 0.02 0.02 0.02 0.02 0.02 0.02 0.02 0.02 0.02 0.02 0.02 0.03 0.02 0.02 0.02 0.02 0.02 0.02 0.02
+    ion gone : streaks   13 | corr median -0.13 (q25 -0.22), >=0.7   0% | |centre diff| median 2.35 q75 2.98 scans, <=1  31% | scans/parent 0.14 | points    71 under parent 100%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00
+== dia5_C3 ions 1806
+  offset +12
+    ion there: streaks  870 | corr median 0.64 (q25 0.37), >=0.7  43% | |centre diff| median 0.65 q75 1.40 scans, <=1  65% | scans/parent 0.52 | points 10475 under parent 100%
+      points per ion by scan from the apex: 0.20 0.21 0.23 0.26 0.30 0.30 0.30 0.30 0.32 0.33 0.39 0.33 0.32 0.30 0.29 0.29 0.29 0.25 0.22 0.20 0.17
+    ion gone : streaks  405 | corr median 0.06 (q25 -0.14), >=0.7   0% | |centre diff| median 2.54 q75 4.51 scans, <=1  20% | scans/parent 0.20 | points  2875 under parent  99%
+      points per ion by scan from the apex: 0.08 0.08 0.08 0.08 0.09 0.08 0.09 0.07 0.07 0.08 0.07 0.08 0.08 0.08 0.07 0.08 0.06 0.07 0.07 0.07 0.06
+  offset +47
+    ion there: streaks 1440 | corr median 0.53 (q25 0.36), >=0.7  25% | |centre diff| median 0.75 q75 1.56 scans, <=1  60% | scans/parent 0.48 | points 15564 under parent 100%
+      points per ion by scan from the apex: 0.22 0.26 0.31 0.34 0.40 0.44 0.46 0.48 0.50 0.55 0.67 0.55 0.50 0.48 0.47 0.45 0.40 0.36 0.31 0.26 0.23
+    ion gone : streaks   16 | corr median -0.21 (q25 -0.31), >=0.7   0% | |centre diff| median 3.29 q75 4.36 scans, <=1  25% | scans/parent 0.19 | points   234 under parent 100%
+      points per ion by scan from the apex: 0.01 0.01 0.01 0.01 0.01 0.01 0.00 0.01 0.01 0.01 0.01 0.00 0.01 0.00 0.00 0.01 0.00 0.01 0.00 0.00 0.00
+  offset +132
+    ion there: streaks  837 | corr median 0.40 (q25 0.22), >=0.7  10% | |centre diff| median 0.88 q75 1.67 scans, <=1  54% | scans/parent 0.38 | points  8247 under parent 100%
+      points per ion by scan from the apex: 0.12 0.14 0.17 0.19 0.21 0.23 0.24 0.26 0.26 0.28 0.32 0.28 0.26 0.26 0.24 0.24 0.22 0.20 0.17 0.14 0.13
+    ion gone : streaks   27 | corr median 0.26 (q25 -0.01), >=0.7   0% | |centre diff| median 1.88 q75 2.76 scans, <=1  26% | scans/parent 0.14 | points   257 under parent 100%
+      points per ion by scan from the apex: 0.01 0.01 0.01 0.01 0.01 0.01 0.01 0.01 0.01 0.01 0.01 0.00 0.01 0.01 0.01 0.01 0.01 0.01 0.00 0.01 0.00
+  offset +100
+    ion there: streaks  116 | corr median 0.19 (q25 0.04), >=0.7   0% | |centre diff| median 1.27 q75 2.48 scans, <=1  37% | scans/parent 0.19 | points  1170 under parent 100%
+      points per ion by scan from the apex: 0.02 0.03 0.03 0.03 0.03 0.04 0.03 0.03 0.03 0.03 0.03 0.04 0.04 0.04 0.04 0.03 0.03 0.03 0.03 0.02 0.01
+    ion gone : streaks    6 | corr median -0.07 (q25 -0.23), >=0.7   0% | |centre diff| median 5.72 q75 5.99 scans, <=1   0% | scans/parent 0.14 | points   192 under parent 100%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.01 0.00 0.01 0.00 0.01 0.01 0.01 0.00 0.00 0.00 0.01 0.01
+== ht_hela_200ng ions 907
+  offset +12
+    ion there: streaks  779 | corr median 0.57 (q25 0.41), >=0.7  28% | |centre diff| median 1.42 q75 2.28 scans, <=1  37% | scans/parent 0.43 | points  7352 under parent 100%
+      points per ion by scan from the apex: 0.28 0.32 0.33 0.35 0.40 0.42 0.38 0.44 0.44 0.39 0.69 0.44 0.41 0.41 0.41 0.40 0.38 0.33 0.32 0.31 0.27
+    ion gone : streaks   52 | corr median 0.02 (q25 -0.11), >=0.7   0% | |centre diff| median 2.78 q75 4.35 scans, <=1  27% | scans/parent 0.19 | points   386 under parent 100%
+      points per ion by scan from the apex: 0.02 0.02 0.02 0.02 0.02 0.03 0.02 0.02 0.02 0.03 0.02 0.02 0.02 0.02 0.01 0.02 0.01 0.02 0.02 0.02 0.02
+  offset +61
+    ion there: streaks  420 | corr median 0.41 (q25 0.23), >=0.7   8% | |centre diff| median 1.29 q75 2.22 scans, <=1  38% | scans/parent 0.37 | points  3733 under parent 100%
+      points per ion by scan from the apex: 0.16 0.16 0.16 0.20 0.18 0.20 0.22 0.23 0.20 0.22 0.32 0.21 0.22 0.21 0.19 0.19 0.21 0.18 0.17 0.15 0.14
+    ion gone : streaks    0 | corr median NaN (q25 NaN), >=0.7   0% | |centre diff| median NaN q75 NaN scans, <=1   0% | scans/parent NaN | points     5 under parent 100%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00
+  offset +100
+    ion there: streaks    5 | corr median 0.23 (q25 0.12), >=0.7   0% | |centre diff| median 3.51 q75 5.17 scans, <=1   0% | scans/parent 0.19 | points    64 under parent 100%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.01 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00
+    ion gone : streaks    0 | corr median NaN (q25 NaN), >=0.7   0% | |centre diff| median NaN q75 NaN scans, <=1   0% | scans/parent NaN | points     1 under parent 100%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00
+== pro2_hela_coli_1to1 ions 3502
+  offset +8
+    ion there: streaks 3421 | corr median 0.82 (q25 0.66), >=0.7  71% | |centre diff| median 0.63 q75 1.15 scans, <=1  69% | scans/parent 0.71 | points 49903 under parent 100%
+      points per ion by scan from the apex: 0.38 0.44 0.50 0.56 0.65 0.71 0.79 0.82 0.87 0.87 0.93 0.87 0.87 0.83 0.80 0.72 0.66 0.59 0.51 0.46 0.40
+    ion gone : streaks  810 | corr median 0.01 (q25 -0.19), >=0.7   0% | |centre diff| median 3.31 q75 5.38 scans, <=1  15% | scans/parent 0.24 | points  5832 under parent  99%
+      points per ion by scan from the apex: 0.08 0.09 0.08 0.08 0.08 0.08 0.09 0.09 0.08 0.09 0.09 0.08 0.08 0.08 0.08 0.07 0.07 0.07 0.07 0.07 0.06
+  offset +38
+    ion there: streaks 2005 | corr median 0.81 (q25 0.62), >=0.7  67% | |centre diff| median 0.45 q75 0.90 scans, <=1  78% | scans/parent 0.67 | points 27860 under parent 100%
+      points per ion by scan from the apex: 0.19 0.22 0.27 0.30 0.36 0.40 0.45 0.47 0.50 0.50 0.55 0.50 0.50 0.47 0.46 0.41 0.36 0.32 0.28 0.24 0.21
+    ion gone : streaks   31 | corr median -0.23 (q25 -0.47), >=0.7   0% | |centre diff| median 6.34 q75 7.50 scans, <=1   3% | scans/parent 0.16 | points   290 under parent  98%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.01 0.01 0.01 0.01 0.01 0.01
+  offset +189
+    ion there: streaks 1599 | corr median 0.63 (q25 0.38), >=0.7  43% | |centre diff| median 0.71 q75 1.41 scans, <=1  61% | scans/parent 0.57 | points 18524 under parent 100%
+      points per ion by scan from the apex: 0.12 0.15 0.17 0.20 0.24 0.26 0.30 0.32 0.34 0.34 0.39 0.34 0.34 0.31 0.31 0.27 0.24 0.20 0.18 0.15 0.13
+    ion gone : streaks   51 | corr median -0.03 (q25 -0.25), >=0.7   0% | |centre diff| median 4.50 q75 5.96 scans, <=1   4% | scans/parent 0.20 | points   344 under parent  99%
+      points per ion by scan from the apex: 0.01 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.01 0.00 0.01 0.01 0.01 0.01 0.01 0.01 0.01
+  offset +60
+    ion there: streaks  293 | corr median 0.29 (q25 0.12), >=0.7   6% | |centre diff| median 1.34 q75 2.76 scans, <=1  38% | scans/parent 0.24 | points  2027 under parent 100%
+      points per ion by scan from the apex: 0.01 0.01 0.02 0.02 0.02 0.03 0.03 0.03 0.04 0.04 0.04 0.04 0.04 0.04 0.04 0.03 0.03 0.02 0.02 0.01 0.02
+    ion gone : streaks   12 | corr median 0.08 (q25 -0.11), >=0.7   0% | |centre diff| median 3.13 q75 5.63 scans, <=1  42% | scans/parent 0.21 | points    87 under parent  95%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00
+== scp_tcell_5 ions 1538
+  offset +8
+    ion there: streaks 1538 | corr median 0.67 (q25 0.40), >=0.7  47% | |centre diff| median 0.78 q75 1.33 scans, <=1  60% | scans/parent 0.95 | points 27913 under parent 100%
+      points per ion by scan from the apex: 0.80 0.83 0.84 0.85 0.84 0.86 0.86 0.87 0.88 0.89 0.94 0.91 0.90 0.88 0.87 0.87 0.86 0.86 0.85 0.86 0.83
+    ion gone : streaks   32 | corr median -0.16 (q25 -0.37), >=0.7   0% | |centre diff| median 7.03 q75 7.94 scans, <=1   6% | scans/parent 0.19 | points   275 under parent 100%
+      points per ion by scan from the apex: 0.01 0.01 0.01 0.00 0.01 0.00 0.00 0.01 0.00 0.00 0.01 0.01 0.00 0.01 0.01 0.01 0.01 0.02 0.02 0.02 0.02
+  offset +100
+    ion there: streaks  399 | corr median 0.21 (q25 -0.00), >=0.7   6% | |centre diff| median 1.07 q75 1.96 scans, <=1  49% | scans/parent 0.67 | points  5090 under parent 100%
+      points per ion by scan from the apex: 0.14 0.14 0.14 0.15 0.16 0.16 0.15 0.16 0.16 0.17 0.18 0.17 0.17 0.16 0.17 0.15 0.16 0.16 0.16 0.15 0.15
+    ion gone : streaks    0 | corr median NaN (q25 NaN), >=0.7   0% | |centre diff| median NaN q75 NaN scans, <=1   0% | scans/parent NaN | points     0 under parent   0%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00
+  offset +227
+    ion there: streaks 1141 | corr median 0.43 (q25 0.18), >=0.7  25% | |centre diff| median 0.51 q75 1.19 scans, <=1  71% | scans/parent 0.86 | points 18784 under parent 100%
+      points per ion by scan from the apex: 0.53 0.54 0.54 0.57 0.57 0.57 0.58 0.60 0.61 0.61 0.66 0.61 0.61 0.60 0.60 0.59 0.58 0.57 0.57 0.56 0.54
+    ion gone : streaks    2 | corr median -0.76 (q25 -0.76), >=0.7   0% | |centre diff| median 7.78 q75 7.78 scans, <=1   0% | scans/parent 0.14 | points    18 under parent 100%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00
+  offset +233
+    ion there: streaks  971 | corr median 0.27 (q25 0.06), >=0.7   9% | |centre diff| median 0.96 q75 1.88 scans, <=1  51% | scans/parent 0.62 | points 12626 under parent 100%
+      points per ion by scan from the apex: 0.35 0.36 0.37 0.37 0.38 0.40 0.41 0.40 0.40 0.42 0.45 0.42 0.42 0.40 0.40 0.40 0.38 0.38 0.38 0.38 0.35
+    ion gone : streaks    1 | corr median -0.26 (q25 -0.26), >=0.7   0% | |centre diff| median 7.63 q75 7.63 scans, <=1   0% | scans/parent 0.14 | points    23 under parent 100%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00
+  offset +170
+    ion there: streaks  144 | corr median 0.00 (q25 -0.16), >=0.7   1% | |centre diff| median 1.43 q75 3.15 scans, <=1  35% | scans/parent 0.33 | points  1302 under parent 100%
+      points per ion by scan from the apex: 0.03 0.04 0.04 0.04 0.04 0.04 0.04 0.04 0.04 0.04 0.04 0.04 0.05 0.04 0.04 0.04 0.04 0.04 0.04 0.04 0.04
+    ion gone : streaks    0 | corr median NaN (q25 NaN), >=0.7   0% | |centre diff| median NaN q75 NaN scans, <=1   0% | scans/parent NaN | points     0 under parent   0%
+      points per ion by scan from the apex: 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00

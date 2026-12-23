@@ -1,0 +1,11 @@
+== ht_hela_200ng ions 328 / 88  output points 207098
+  offset  +12: extra raw points per ion, m/z<650   3.25  >650   1.31 | left after default   0.00   0.00
+  offset  +61: extra raw points per ion, m/z<650   2.41  >650   0.09 | left after default   0.00  -0.02
+  offset +298: extra raw points per ion, m/z<650   1.02  >650   0.06 | left after default   0.33   0.00
+  offset  -13: extra raw points per ion, m/z<650   0.73  >650   0.22 | left after default  -0.06   0.00
+  offset +226: extra raw points per ion, m/z<650   0.70  >650   0.00 | left after default  -0.00   0.00
+  offset +249: extra raw points per ion, m/z<650   0.65  >650   0.00 | left after default   0.00   0.00
+  offset +292: extra raw points per ion, m/z<650   0.58  >650   0.00 | left after default   0.01   0.00
+  offset -224: extra raw points per ion, m/z<650   0.49  >650   0.01 | left after default  -0.02   0.00
+  raw: extra points within 80: 3556, 80 to 300: 5820
+  default output: extra points within 80: -337, 80 to 300: 43

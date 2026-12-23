@@ -1,0 +1,19 @@
+[package]
+name = "ghost_halo"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+dnoise = { path = "../.." }
+dnoise-core = { path = "../../dnoise-core" }
+rusqlite = { version = "0.41", features = ["bundled"] }
+rayon = "1"
+[[bin]]
+name = "ghost"
+path = "lead/ghost.rs"
+[[bin]]
+name = "profile"
+path = "src/profile.rs"
+[profile.release]
+codegen-units = 4

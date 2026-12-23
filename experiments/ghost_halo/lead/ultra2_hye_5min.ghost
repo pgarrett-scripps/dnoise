@@ -1,0 +1,11 @@
+== ultra2_hye_5min ions 434 / 342  output points 892902
+  offset  +47: extra raw points per ion, m/z<650   2.04  >650   1.68 | left after default  -0.00   0.00
+  offset +132: extra raw points per ion, m/z<650   1.59  >650   0.50 | left after default   0.98   0.00
+  offset  +12: extra raw points per ion, m/z<650   1.95  >650  -0.13 | left after default  -0.15  -0.14
+  offset +278: extra raw points per ion, m/z<650   0.35  >650   0.64 | left after default  -0.02   0.13
+  offset  +90: extra raw points per ion, m/z<650   0.37  >650   0.52 | left after default   0.22   0.30
+  offset +284: extra raw points per ion, m/z<650   0.37  >650   0.43 | left after default   0.00   0.31
+  offset -120: extra raw points per ion, m/z<650   0.27  >650   0.46 | left after default   0.24   0.00
+  offset  +76: extra raw points per ion, m/z<650   0.41  >650   0.20 | left after default  -0.00   0.00
+  raw: extra points within 80: 2621, 80 to 300: 6816
+  default output: extra points within 80: -1803, 80 to 300: 25
