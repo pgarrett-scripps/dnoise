@@ -166,6 +166,18 @@ table or search result is read, so DDA and DIA runs are treated the same.
 
 Config-file keys: `auto = true`, `auto_limit = 90`.
 
+**Low-signal warning.** With neither a length, a gap nor `--auto` set, dnoise runs the
+same estimate for the default settings first and warns when they would keep less than
+76% of a file's repeated MS1 signal, as happens with low-input samples:
+
+```text
+the default settings would keep only about 50% of this file's repeated MS1 signal. This often happens with low-input samples. Try --auto (it would pick length 2, gap 4).
+```
+
+It only warns. The output is the same with and without it. The limit was chosen on 30
+runs, of which it flags 6, and has not been checked on others. Turn it off with
+`--no-signal-check` or `signal_check = false`.
+
 ## Compatibility
 
 Type-2 synchro-PASEF, midia-PASEF, and Slice-PASEF examples are supported through

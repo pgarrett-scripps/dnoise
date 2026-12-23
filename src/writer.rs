@@ -135,6 +135,9 @@ pub struct RunOptions<'a> {
     /// checks, checked encoding, path protection, and staged installation remain.
     /// False by default. Damage detectable only by decoding may go undetected.
     pub skip_validation: bool,
+    /// The result of the low-signal check, to be recorded with the run. Has no
+    /// effect on it.
+    pub signal_check: Option<crate::auto::SignalCheck>,
 }
 
 /// Deterministic per-frame selector for dry-run sampling: hash `(seed, index)`
@@ -298,6 +301,7 @@ fn run<F: FnMut(Progress)>(
         cancel,
         frame_batch_size,
         skip_validation: _,
+        signal_check: _,
     } = options;
     let in_tdf = input.join("analysis.tdf");
     let in_bin = input.join("analysis.tdf_bin");

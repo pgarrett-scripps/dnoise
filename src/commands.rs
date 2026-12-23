@@ -94,6 +94,15 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                         }
                         let resolved = job.config.resolve(&job.input)?;
                         let stages = resolved.stages();
+                        let signal_check = dnoise::config::check_signal(
+                            &job.input,
+                            &job.config,
+                            &resolved,
+                            Some(cancel),
+                        )?;
+                        if let Some(text) = signal_check.and_then(|c| c.warning()) {
+                            tracing::warn!(input = %job.input.display(), "{text}");
+                        }
                         let options = dnoise::RunOptions {
                             force,
                             dry_run,
@@ -102,6 +111,7 @@ pub fn dispatch() -> Option<anyhow::Result<()>> {
                             frame_batch_size: job.config.frame_batch_size,
                             skip_validation: job.config.skip_validation.unwrap_or(false),
                             cancel: Some(cancel),
+                            signal_check,
                             ..Default::default()
                         };
                         let stats = job.config.in_thread_pool(|| {

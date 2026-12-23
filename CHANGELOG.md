@@ -14,6 +14,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   measured about 40 s away) that each setting keeps, on 40 evenly spaced MS1
   frames. It reads no search result. The chosen values are recorded as plain
   settings. Identifications on DIA after auto mode are untested.
+- Low-signal warning: when neither a length, a gap nor `--auto` is set, dnoise
+  estimates how much of the repeated MS1 signal the default settings keep and warns
+  below 76%. This happens with low-input samples. The estimate and the warning are
+  recorded in the provenance, `--report` and batch results, and shown in the GUI log.
+  Output is unchanged. Off with `--no-signal-check` or `signal_check = false`.
+  Library: `config::check_signal`, `auto::SignalCheck` and
+  `auto::LOW_SIGNAL_ESTIMATE`.
 - `dnoise-core`: new module `auto` (estimator, grid, choice rule) and
   `CropParams::contains_rt`.
 - `dnoise`: new module `auto` and `config::apply_auto`.
@@ -23,8 +30,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - New dependency of the `cli` feature: `ctrlc`.
 
 ### Changed
+- **Breaking for library users who build `RunOptions` field by field**: it gains the
+  field `signal_check`.
 - **Breaking for library users who build `config::Config` field by field**: it
-  gains the fields `auto` and `auto_limit`, so a struct literal needs them or
+  gains the fields `auto`, `auto_limit` and `signal_check`, so a struct literal needs them or
   `..Default::default()`. They are never serialized when unset, so default output
   and provenance are unchanged.
 - MS/MS frames that no stage changes keep their stored record instead of being

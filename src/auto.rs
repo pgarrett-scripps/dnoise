@@ -154,6 +154,60 @@ fn estimate(
     }))
 }
 
+/// The default length and gap are called too harsh for a run when they keep less
+/// than this estimated percent of its repeated MS1 signal.
+///
+/// Chosen on 30 runs, the same ones it was then checked on, so its error rate on
+/// other runs is unknown. It flags 6 of them, all low-input, where the defaults keep
+/// 72% or less of the signal at the run's precursor positions. The other 24 keep
+/// 79% or more. The estimates lie close on both sides: 75.5 and 77.7.
+pub const LOW_SIGNAL_ESTIMATE: f64 = 76.0;
+
+/// How the default length and gap fit one run. Informs only: no setting and no
+/// output point depends on it.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[non_exhaustive]
+pub struct SignalCheck {
+    /// Estimated percent of the repeated MS1 signal the default setting keeps.
+    pub default_estimate: f64,
+    /// True below [`LOW_SIGNAL_ESTIMATE`].
+    pub low: bool,
+    /// Length auto mode would pick at its default limit.
+    pub auto_min_feature_length: usize,
+    /// Gap auto mode would pick at its default limit.
+    pub auto_max_internal_gap: usize,
+}
+
+impl SignalCheck {
+    /// Judge the default setting from a run's estimates. `None` when they do not
+    /// include it.
+    pub fn new(run: &RunEstimate) -> Option<Self> {
+        let d = AutoChoice::default();
+        let of_default = run.settings.iter().find(|e| {
+            e.min_feature_length == d.min_feature_length && e.max_internal_gap == d.max_internal_gap
+        })?;
+        let pick = choose(std::slice::from_ref(&run.settings), DEFAULT_LIMIT)?;
+        Some(Self {
+            default_estimate: of_default.estimate,
+            low: of_default.estimate < LOW_SIGNAL_ESTIMATE,
+            auto_min_feature_length: pick.min_feature_length,
+            auto_max_internal_gap: pick.max_internal_gap,
+        })
+    }
+
+    /// The warning for the user, if the defaults are too harsh for the run.
+    pub fn warning(&self) -> Option<String> {
+        self.low.then(|| {
+            format!(
+                "the default settings would keep only about {:.0}% of this file's repeated MS1 \
+                 signal. This often happens with low-input samples. Try --auto (it would pick \
+                 length {}, gap {}).",
+                self.default_estimate, self.auto_min_feature_length, self.auto_max_internal_gap
+            )
+        })
+    }
+}
+
 /// Choose one setting for all `inputs`, estimating input `i` with `estimate(i)`.
 /// Runs that cannot be read or estimated are skipped with a warning; if none can
 /// be estimated, the defaults are used.

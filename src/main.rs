@@ -58,6 +58,10 @@ struct Cli {
     /// Auto mode: percent of estimated real MS1 signal to keep [default: 90].
     #[arg(long, value_name = "PCT")]
     auto_limit: Option<f64>,
+    /// Skip the check whether the default length and gap suit this file. It only
+    /// warns, and runs only when neither is set and --auto is off.
+    #[arg(long)]
+    no_signal_check: bool,
 
     /// MS1 support: previous/next compatible MS1 observations for the filtering
     /// decision only; native output intensities are preserved (0 = off).
@@ -642,6 +646,9 @@ fn denoise() -> Result<()> {
     if let Some(value) = cli.auto_limit {
         cfg.auto_limit = Some(value);
     }
+    if cli.no_signal_check {
+        cfg.signal_check = Some(false);
+    }
     // Dry-run / sampling / report.
     let dry_run = cli.dry_run;
     if dry_run && cli.in_place {
@@ -713,6 +720,10 @@ fn denoise() -> Result<()> {
     let crop = resolved.crop;
     let crop_only = resolved.crop_only;
     let stages = resolved.stages();
+    let signal_check = dnoise::config::check_signal(&cli.input, &cfg, &resolved, Some(cancel))?;
+    if let Some(text) = signal_check.and_then(|c| c.warning()) {
+        tracing::warn!("{text}");
+    }
 
     let options = RunOptions {
         force,
@@ -723,6 +734,7 @@ fn denoise() -> Result<()> {
         cancel: Some(cancel),
         frame_batch_size: cfg.frame_batch_size,
         skip_validation: cfg.skip_validation.unwrap_or(false),
+        signal_check,
     };
 
     // Progress rendering adapts to the output: an interactive bar when stderr is a

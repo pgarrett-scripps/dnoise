@@ -149,6 +149,34 @@ fn process_one(
             "Warning: input already has dnoise processing history.".into(),
         ));
     }
+    // The app always writes a length and gap into its config, so whether they are
+    // the user's choice shows only in their values.
+    let mut checked = config.clone();
+    let d = dnoise::FilterParams::default();
+    if (params.min_feature_length, params.max_internal_gap)
+        == (d.min_feature_length, d.max_internal_gap)
+    {
+        checked.min_feature_length = None;
+        checked.max_internal_gap = None;
+    }
+    let signal_check = match dnoise::config::check_signal(input, &checked, &resolved, Some(cancel))
+    {
+        Ok(check) => check,
+        Err(_) => {
+            let _ = tx.send(WorkerMsg::Log(
+                "Cancelled; existing files preserved.".into(),
+            ));
+            return Ok(());
+        }
+    };
+    let low_signal = signal_check.and_then(|c| c.warning());
+    if let (Some(text), Some(c)) = (&low_signal, &signal_check) {
+        let _ = tx.send(WorkerMsg::Log(format!(
+            "Warning: {text} The app has no auto mode: set min feature length to {} and max \
+             internal gap to {} instead.",
+            c.auto_min_feature_length, c.auto_max_internal_gap
+        )));
+    }
     let sample = match mode {
         RunMode::Estimate { fraction } => Some(SampleSpec { fraction, seed: 0 }),
         RunMode::Full => None,
@@ -162,6 +190,7 @@ fn process_one(
         cancel: Some(cancel),
         frame_batch_size: config.frame_batch_size,
         skip_validation: config.skip_validation.unwrap_or(false),
+        signal_check,
     };
 
     let txp = tx.clone();
@@ -196,6 +225,8 @@ fn process_one(
         .as_array()
         .into_iter()
         .flatten()
+        // Said before the run.
+        .filter(|w| w.as_str() != low_signal.as_deref())
     {
         let _ = tx.send(WorkerMsg::Log(format!(
             "Warning: {}",
