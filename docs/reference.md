@@ -249,7 +249,8 @@ four** reference frames:
 - Near the start or end of the run, times outside it are replaced by the next ones on
   the other side: 2, 4, 6 and 8 min after the first frame, for example.
 - That needs 16 min of MS1. A shorter run uses an eighth of its length as the step
-  instead of 2 min, so a 5 min run looks about 37 s and 75 s away.
+  instead of 2 min, so 5 min of MS1 looks about 37 s and 75 s away. The length counts
+  is that of the recorded MS1, which is longer than the gradient.
 - Under 4 min of MS1 the step would fall below 30 s, where a reference can still show
   the same peptide. The filter does not run then, and says so in a warning.
 - A frame without all four references (a gap in the acquisition) keeps all its
@@ -258,6 +259,10 @@ four** reference frames:
 The shorter the step, the more likely a long-eluting peptide is taken for background.
 References come from a shared set of at most 256 MS1 frames, spaced a quarter step or
 wider, which are filtered once and held in memory as positions (8 bytes per point).
+
+**Run time.** Measured as CPU time on one run each of low-input DDA, DDA and DIA,
+isotope rescue took 1.5 to 1.7 times as long as the default. The other two added at
+most 11%.
 
 **Combinations.** The three can be combined, and work with the MS1 gates and the crop.
 References of the constant-background filter outside a retention-time crop still count.
