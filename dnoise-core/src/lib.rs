@@ -52,6 +52,7 @@ pub mod dia_window;
 pub mod error;
 pub mod filter;
 pub mod frame;
+pub mod ghost;
 pub mod halo;
 pub mod halo_learned;
 mod kernel;

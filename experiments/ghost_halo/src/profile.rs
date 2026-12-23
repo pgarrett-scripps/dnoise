@@ -75,10 +75,18 @@ fn corr(a: &[f64; N], b: &[f64; N]) -> f64 {
         aa += (a[k] - ma).powi(2);
         bb += (b[k] - mb).powi(2);
     }
-    if aa * bb > 0.0 { ab / (aa * bb).sqrt() } else { 0.0 }
+    if aa * bb > 0.0 {
+        ab / (aa * bb).sqrt()
+    } else {
+        0.0
+    }
 }
 fn centre(p: &[f64; N]) -> f64 {
-    p.iter().enumerate().map(|(k, x)| (k as i64 - R) as f64 * x).sum::<f64>() / p.iter().sum::<f64>()
+    p.iter()
+        .enumerate()
+        .map(|(k, x)| (k as i64 - R) as f64 * x)
+        .sum::<f64>()
+        / p.iter().sum::<f64>()
 }
 #[derive(Default, Clone)]
 struct Side {
@@ -89,7 +97,11 @@ struct Side {
 }
 fn med(mut v: Vec<f64>, q: f64) -> f64 {
     v.sort_by(f64::total_cmp);
-    if v.is_empty() { f64::NAN } else { v[((v.len() - 1) as f64 * q) as usize] }
+    if v.is_empty() {
+        f64::NAN
+    } else {
+        v[((v.len() - 1) as f64 * q) as usize]
+    }
 }
 
 fn main() {
@@ -182,7 +194,10 @@ fn main() {
     for (o, d) in offsets.iter().enumerate() {
         println!("  offset {d:+}");
         for side in 0..2 {
-            let mut t = Side { sum: vec![0.0; N], ..Default::default() };
+            let mut t = Side {
+                sum: vec![0.0; N],
+                ..Default::default()
+            };
             for (_, _, out) in &parts {
                 let x = &out[o][side];
                 t.points += x.points;
@@ -209,9 +224,15 @@ fn main() {
                 t.points,
                 100.0 * t.under_parent / t.points.max(1.0)
             );
-            let per: Vec<String> =
-                t.sum.iter().map(|x| format!("{:.2}", x / ions.max(1) as f64)).collect();
-            println!("      points per ion by scan from the apex: {}", per.join(" "));
+            let per: Vec<String> = t
+                .sum
+                .iter()
+                .map(|x| format!("{:.2}", x / ions.max(1) as f64))
+                .collect();
+            println!(
+                "      points per ion by scan from the apex: {}",
+                per.join(" ")
+            );
         }
     }
 }

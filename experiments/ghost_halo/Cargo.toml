@@ -15,5 +15,11 @@ path = "lead/ghost.rs"
 [[bin]]
 name = "profile"
 path = "src/profile.rs"
+[[bin]]
+name = "score"
+path = "src/score.rs"
+[[bin]]
+name = "distances"
+path = "src/distances.rs"
 [profile.release]
 codegen-units = 4
