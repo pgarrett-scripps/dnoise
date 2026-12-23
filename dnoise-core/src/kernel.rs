@@ -54,6 +54,41 @@ pub(crate) fn key(scan: u32, tof: u32) -> u64 {
     ((tof as u64) << 32) | scan as u64
 }
 
+/// Per target `(scan, TOF)`: is any key within `ds` scans and `dt` TOF indices?
+/// `keys` are sorted [`key`] values, and the targets come in non-decreasing TOF
+/// order. One sweep over both, with a per-scan count of the keys inside the TOF
+/// window. A negative target TOF matches nothing.
+pub(crate) fn near_sweep(
+    targets: impl Iterator<Item = (u32, i64)>,
+    keys: &[u64],
+    ds: u32,
+    dt: u32,
+) -> Vec<bool> {
+    let kt = |k: u64| (k >> 32) as i64;
+    let ks = |k: u64| (k & 0xffff_ffff) as usize;
+    let scans = keys.iter().map(|&k| ks(k) + 1).max().unwrap_or(0);
+    let mut cnt = vec![0u32; scans];
+    let (mut lo, mut hi) = (0usize, 0usize);
+    targets
+        .map(|(scan, t)| {
+            if t < 0 {
+                return false;
+            }
+            while hi < keys.len() && kt(keys[hi]) <= t + i64::from(dt) {
+                cnt[ks(keys[hi])] += 1;
+                hi += 1;
+            }
+            while lo < hi && kt(keys[lo]) < t - i64::from(dt) {
+                cnt[ks(keys[lo])] -= 1;
+                lo += 1;
+            }
+            let a = scan.saturating_sub(ds) as usize;
+            let b = (scan as usize + ds as usize + 1).min(scans);
+            a < b && cnt[a..b].iter().any(|&c| c > 0)
+        })
+        .collect()
+}
+
 /// Reusable buffers of the span kernel.
 #[derive(Default)]
 pub(crate) struct Scratch {

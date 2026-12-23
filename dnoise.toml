@@ -158,6 +158,15 @@ ms1_polygon_im_pad = 0.015
 # the acquisition-range bounds (dnoise before 0.4.0; --linear-mobility).
 mobility_scale = "calibrated"
 
+# --- Optional MS1 filters (experimental, off by default) ---
+# None beat the plain streak filter in our tests. See docs/reference.md.
+# Also keep points of shorter streaks that have an isotope partner.
+iso_rescue = false
+# Learn the MS1 halo from the run instead of using the halo_* box above.
+halo_learned = false
+# Drop points whose position is also occupied minutes before and after.
+constant_background = false
+
 # --- Experimental neighbor support (sum for filtering, preserve native output) ---
 # Previous/next compatible observations per side; all radii default to 0 (off).
 # MS1 also accepts the legacy frame_half_width key (do not set conflicting values).

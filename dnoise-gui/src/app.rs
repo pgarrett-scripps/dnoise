@@ -311,6 +311,16 @@ impl DnoiseApp {
 
         ui.separator();
 
+        ui.label("Optional MS1 filters (experimental, off by default)");
+        ui.checkbox(&mut s.iso_rescue, "Isotope rescue");
+        ui.add_enabled(
+            s.halo,
+            egui::Checkbox::new(&mut s.halo_learned, "Learned halo (replaces the box)"),
+        );
+        ui.checkbox(&mut s.constant_background, "Constant background");
+
+        ui.separator();
+
         // Gate override (else the preset decides).
         ui.checkbox(&mut s.follow_preset_gates, "Gates follow the preset");
         ui.add_enabled_ui(!s.follow_preset_gates, |ui| {

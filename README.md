@@ -166,6 +166,27 @@ table or search result is read, so DDA and DIA runs are treated the same.
 
 Config-file keys: `auto = true`, `auto_limit = 90`.
 
+## Optional filters (experimental)
+
+Three further MS1 filters, all **off by default**. None of them beat the plain
+streak filter in our tests, so use them to explore, not as an upgrade:
+
+```bash
+dnoise input.d output.d --iso-rescue --halo-learned --constant-background
+```
+
+| Flag | What it does | Measured (Sage label-free quantification, DDA runs) |
+|---|---|---|
+| `--iso-rescue` | Also keeps points of shorter streaks (length 3, gap 4) that have an isotope partner at charge 2 or 3. | 0.03 to 2.2% fewer precursors quantified than a shorter streak setting that gives the same file size. Better on 0 of 6 runs. |
+| `--halo-learned` | Learns from the run how bright the halo around an ion is, instead of using the fixed `--halo-*` box. | Within 0.13 percentage points of the box. |
+| `--constant-background` | Drops points whose position is also occupied minutes before and after. | No consistent gain on 6 low-input runs. |
+
+None of the three was tested on DIA. Each can be combined with the others, the
+MS1 gates and the crop. `--iso-rescue` and `--halo-learned` cannot be combined with
+`--ms1-neighbor-radius`. `--auto` works with all three, but its estimate covers the
+streak filter only: it picks the same length and gap with and without them. Rules
+and limits: [docs/reference.md](docs/reference.md#optional-filters-experimental).
+
 ## Compatibility
 
 Type-2 synchro-PASEF, midia-PASEF, and Slice-PASEF examples are supported through

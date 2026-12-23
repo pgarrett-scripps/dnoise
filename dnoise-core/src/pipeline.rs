@@ -32,7 +32,9 @@
 //! The order of the stages is an internal detail of this module and may change
 //! between releases; callers never sequence stages themselves.
 
+use crate::background::ConstantBackground;
 use crate::box_centroid::box_centroid;
+use crate::convert::Tof2MzConverter;
 use crate::crop::CropGate;
 use crate::dia_ms1::DiaMs1Gate;
 use crate::dia_window::{filter_per_window, in_window_mask};
@@ -40,6 +42,7 @@ use crate::error::{Error, Result};
 use crate::filter::filter_iterated;
 use crate::frame::FlatFrame;
 use crate::halo::horizontal_halo_keep_mask;
+use crate::halo_learned::HaloProfile;
 use crate::msms::MsmsKeep;
 use crate::neighbor::{NeighborIndex, NeighborUsage};
 use crate::params::{CropParams, FilterParams, HaloParams, MsmsFilterParams, Stages};
@@ -99,6 +102,17 @@ pub fn validate(params: &FilterParams, stages: &Stages) -> Result<()> {
     if params.max_internal_gap >= u32::MAX as usize || params.num_iterations > u32::MAX as usize {
         return Err(invalid(
             "max_internal_gap and num_iterations must be below 2^32",
+        ));
+    }
+    if stages.halo_learned && stages.halo.is_none() {
+        return Err(invalid(
+            "halo_learned replaces the halo filter, which is off; turn one of the two around",
+        ));
+    }
+    if (stages.iso_rescue || stages.halo_learned) && stages.frame_half_width > 0 {
+        return Err(invalid(
+            "iso_rescue and halo_learned cannot be combined with MS1 neighbor support, \
+             which decides on summed frames",
         ));
     }
     if stages.watershed.is_some() && stages.box_centroid.is_some() {
@@ -163,6 +177,11 @@ pub fn effective_stages<'a>(
         effective.dia_window = None;
         effective.dda_window = None;
         effective.dia_per_window = false;
+    }
+    if crop_only {
+        effective.iso_rescue = false;
+        effective.halo_learned = false;
+        effective.constant_background = false;
     }
     // Both out-of-window gates act on MS/MS frames only, and MS/MS frames are
     // filtered only with `denoise_msms` or `filter_all_frames` (a PRM/DIA
@@ -244,6 +263,9 @@ pub struct Denoiser<'a> {
     polygon: Option<PolygonGate>,
     crop: Option<CropGate>,
     neighbors: Option<NeighborIndex>,
+    tof2mz: Option<Tof2MzConverter>,
+    halo_profile: Option<HaloProfile>,
+    background: Option<ConstantBackground>,
 }
 
 impl<'a> Denoiser<'a> {
@@ -278,6 +300,9 @@ impl<'a> Denoiser<'a> {
             polygon: None,
             crop: None,
             neighbors: None,
+            tof2mz: None,
+            halo_profile: None,
+            background: None,
         })
     }
 
@@ -360,6 +385,53 @@ impl<'a> Denoiser<'a> {
     /// gate does not run for this acquisition ([`effective_stages`]).
     pub fn set_polygon_gate(&mut self, gate: Option<PolygonGate>) {
         self.polygon = gate.filter(|_| self.stages.ms1_polygon.is_some() && !self.crop_only);
+    }
+
+    /// The run's TOF -> m/z map, for the experimental isotope rescue. Without it,
+    /// or when [`Stages::iso_rescue`] is off, the rescue does not run.
+    pub fn set_tof2mz(&mut self, tof2mz: Option<Tof2MzConverter>) {
+        self.tof2mz = tof2mz.filter(|_| self.stages.iso_rescue);
+    }
+
+    /// The profile of the experimental learned halo. Ignored when
+    /// [`Stages::halo_learned`] is off or the profile is not usable
+    /// ([`HaloProfile::is_usable`]); the box halo runs then.
+    pub fn set_halo_profile(&mut self, profile: Option<HaloProfile>) {
+        self.halo_profile = profile.filter(|p| self.stages.halo_learned && p.is_usable());
+    }
+
+    /// The reference frames of the experimental constant-background filter.
+    /// Ignored when [`Stages::constant_background`] is off.
+    pub fn set_background(&mut self, background: Option<ConstantBackground>) {
+        self.background = background.filter(|_| self.stages.constant_background);
+    }
+
+    /// The positions a reference frame occupies ([`crate::background`]): the
+    /// points of raw MS1 frame `frame` that survive this run's MS1 stages. Attach
+    /// the gates, the m/z map and the halo profile first.
+    pub fn background_positions(&self, frame: &FlatFrame) -> Vec<u64> {
+        let keep = self.ms1_keep(frame);
+        let mut positions: Vec<u64> = (0..frame.len())
+            .filter(|&i| keep[i])
+            .map(|i| crate::kernel::key(frame.scan[i], frame.tof[i]))
+            .collect();
+        positions.sort_unstable();
+        positions
+    }
+
+    /// The learned halo profile in use, if any.
+    pub fn halo_profile(&self) -> Option<&HaloProfile> {
+        self.halo_profile.as_ref()
+    }
+
+    /// The constant-background references in use, if any.
+    pub fn background(&self) -> Option<&ConstantBackground> {
+        self.background.as_ref()
+    }
+
+    /// True when the isotope rescue runs.
+    pub fn iso_rescue(&self) -> bool {
+        self.tof2mz.is_some()
     }
 
     /// The point-level region-of-interest crop (every frame).
@@ -647,7 +719,7 @@ impl<'a> Denoiser<'a> {
         let mut keep = if crop_only {
             vec![true; to_filter.len()]
         } else if meta_i.is_ms1() {
-            match neighborhood_mask {
+            let mut keep = match neighborhood_mask {
                 // Temporal support already ran streak and halo on the summed
                 // neighborhood; only the gates remain.
                 Some(mut keep) => {
@@ -655,7 +727,11 @@ impl<'a> Denoiser<'a> {
                     keep
                 }
                 None => self.ms1_keep(to_filter),
+            };
+            if let Some(b) = &self.background {
+                b.apply(to_filter, meta_i.rt, &mut keep);
             }
+            keep
         } else if let Some(mask) = neighborhood_mask {
             mask
         } else if let Some((mp, windows)) = prm_msms {
@@ -826,7 +902,8 @@ impl<'a> Denoiser<'a> {
     /// feature leaves the hull through a point within `mz_half_width` of it, which
     /// the cut decides exactly, so it shows up as a kept point outside the hull.
     /// The frame is then redone without the cut. Output is therefore identical to
-    /// running the stages on the whole frame.
+    /// running the stages on the whole frame. One exception: the experimental
+    /// isotope rescue looks for partners inside the cut only.
     fn ms1_keep(&self, frame: &FlatFrame) -> Vec<bool> {
         let params = &self.params;
         let span = match (&self.dia_ms1, &self.polygon) {
@@ -850,16 +927,14 @@ impl<'a> Denoiser<'a> {
                     tof: idx.iter().map(|&k| frame.tof[k]).collect(),
                     intensity: idx.iter().map(|&k| frame.intensity[k]).collect(),
                 };
-                let mut sub_keep = filter_iterated(&sub, params);
+                let mut sub_keep = self.streak_keep(&sub);
                 self.apply_ms1_gates(&sub, &mut sub_keep);
                 let escaped = sub_keep
                     .iter()
                     .zip(&sub.tof)
                     .any(|(&kept, t)| kept && !(lo..=hi).contains(t));
                 if !escaped {
-                    if let Some(hp) = self.stages.halo {
-                        apply_halo(&sub, hp, &mut sub_keep);
-                    }
+                    self.apply_ms1_halo(&sub, &mut sub_keep);
                     let mut keep = vec![false; frame.len()];
                     for (&k, kept) in idx.iter().zip(sub_keep) {
                         keep[k] = kept;
@@ -868,12 +943,27 @@ impl<'a> Denoiser<'a> {
                 }
             }
         }
-        let mut keep = filter_iterated(frame, params);
+        let mut keep = self.streak_keep(frame);
         self.apply_ms1_gates(frame, &mut keep);
-        if let Some(hp) = self.stages.halo {
-            apply_halo(frame, hp, &mut keep);
-        }
+        self.apply_ms1_halo(frame, &mut keep);
         keep
+    }
+
+    /// The MS1 streak filter, widened by the isotope rescue when that is on.
+    fn streak_keep(&self, frame: &FlatFrame) -> Vec<bool> {
+        match &self.tof2mz {
+            Some(tof2mz) => crate::iso_rescue::streak_and_rescue(frame, &self.params, tof2mz),
+            None => filter_iterated(frame, &self.params),
+        }
+    }
+
+    /// The MS1 halo stage: the learned profile when one is set, else the box.
+    fn apply_ms1_halo(&self, frame: &FlatFrame, keep: &mut [bool]) {
+        if let Some(profile) = &self.halo_profile {
+            crate::halo_learned::apply(frame, profile, keep);
+        } else if let Some(hp) = self.stages.halo {
+            apply_halo(frame, hp, keep);
+        }
     }
 
     /// AND the MS1 acquisition gates into `keep`: the diaPASEF window gate, then
@@ -970,6 +1060,50 @@ mod tests {
             tof: vec![5],
             intensity: vec![7],
         }
+    }
+
+    /// The MS1 gates come after the isotope rescue, so a rescued point outside
+    /// them is dropped.
+    #[test]
+    fn gates_apply_to_rescued_points() {
+        use crate::convert::{ConvertableDomain, Tof2MzConverter};
+        let tof2mz = Tof2MzConverter::from_boundaries(100.0, 1700.0, 400_000);
+        let partner = |t: u32| tof2mz.invert(tof2mz.convert(t) + 1.00336 / 2.0).round() as u32;
+        let (inside, outside) = (150_000u32, 250_000u32);
+        let mut frame = lone_point();
+        for t in [inside, partner(inside), outside, partner(outside)] {
+            for s in 100..103 {
+                frame.scan.push(s);
+                frame.tof.push(t);
+                frame.intensity.push(10);
+            }
+        }
+        let gate = DiaMs1WindowParams::default();
+        let stages = Stages {
+            dia_ms1: Some(&gate),
+            iso_rescue: true,
+            ..Stages::default()
+        };
+        let p = FilterParams::default();
+        let run = |rescue: bool| {
+            let mut d = Denoiser::new(&p, &stages, Acquisition::DiaPasef, meta(0), false).unwrap();
+            let window = TofScanBox {
+                scan_lo: 0,
+                scan_hi: 700,
+                tof_lo: 140_000,
+                tof_hi: 160_000,
+            };
+            d.set_dia_ms1_gate(DiaMs1Gate::build(&[window], 700));
+            d.set_tof2mz(rescue.then_some(tof2mz));
+            let kept = d.denoise_ms1(0, &frame).unwrap().survivors;
+            let mut tofs: Vec<u32> = kept.iter().map(|x| x.1).collect();
+            tofs.dedup();
+            tofs.sort_unstable();
+            tofs.dedup();
+            tofs
+        };
+        assert!(run(false).is_empty());
+        assert_eq!(run(true), [inside, partner(inside)]);
     }
 
     #[test]

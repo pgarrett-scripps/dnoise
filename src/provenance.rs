@@ -34,6 +34,20 @@ pub struct ActiveGates {
     pub dia_scan_varying: bool,
     /// Independent DIA MS/MS window filtering.
     pub dia_per_window: bool,
+    /// Experimental isotope rescue on MS1. Left out of the record when it did not
+    /// run, like the next two.
+    #[serde(skip_serializing_if = "is_false")]
+    pub iso_rescue: bool,
+    /// Experimental learned halo in place of the box halo on MS1.
+    #[serde(skip_serializing_if = "is_false")]
+    pub halo_learned: bool,
+    /// Experimental constant-background filter on MS1.
+    #[serde(skip_serializing_if = "is_false")]
+    pub constant_background: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !b
 }
 
 /// Read and validate existing dnoise history. Absence does not prove a file is raw:
@@ -107,6 +121,18 @@ pub fn report(
     }
     if stages.dia_ms1.is_some() && !stats.active_gates.dia_ms1 && !options.crop_only {
         warnings.push("DIA MS1 gate requested but no applicable windows were active");
+    }
+    if stages.halo_learned && !stats.active_gates.halo_learned && !options.crop_only {
+        warnings.push("learned halo requested but the run gave too few parent ions; the box halo filter ran instead");
+    }
+    if stages.constant_background && !stats.active_gates.constant_background && !options.crop_only {
+        warnings.push(
+            "constant background filter requested but the run is too short for it; it did not run",
+        );
+    }
+    if stats.background_frames_without_references.unwrap_or(0) > 0 {
+        warnings
+            .push("some MS1 frames lack constant background references and keep all their points");
     }
     let mut value = json!({
         "schema_version": 1, "tool": "dnoise", "software_version": env!("CARGO_PKG_VERSION"),

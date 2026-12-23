@@ -48,6 +48,7 @@ pub mod error;
 pub mod mobility;
 pub mod msms;
 mod neighbor;
+mod optional;
 pub mod tsr;
 pub mod units;
 pub mod writer;

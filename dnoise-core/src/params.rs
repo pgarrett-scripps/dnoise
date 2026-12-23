@@ -332,6 +332,10 @@ impl CropParams {
     }
 }
 
+fn is_false(b: &bool) -> bool {
+    !b
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -559,6 +563,23 @@ pub struct Stages<'a> {
     /// when the run stores no polygon.
     /// `None` disables it.
     pub ms1_polygon: Option<&'a Ms1PolygonParams>,
+    /// **Experimental**, off by default: also keep MS1 points of shorter streaks
+    /// that have an isotope partner ([`crate::iso_rescue`]). Needs the run's m/z
+    /// map ([`crate::Denoiser::set_tof2mz`]). Left out of the serialized form when
+    /// off, like the next two.
+    #[serde(skip_serializing_if = "is_false")]
+    pub iso_rescue: bool,
+    /// **Experimental**, off by default: a halo profile learned from the run in
+    /// place of the MS1 box halo ([`crate::halo_learned`]). Needs `halo`, which
+    /// runs when no usable profile is set
+    /// ([`crate::Denoiser::set_halo_profile`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub halo_learned: bool,
+    /// **Experimental**, off by default: drop MS1 points whose position is
+    /// occupied minutes before and after ([`crate::background`]). Needs the run's
+    /// reference frames ([`crate::Denoiser::set_background`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub constant_background: bool,
     /// Scan ↔ 1/K0 scale for the two MS1 gates, their 1/K0 pads, and
     /// the mobility crop ([`crate::mobility`]). Defaults to Bruker's
     /// acquisition calibration, the scale the polygon and windows are defined on.
