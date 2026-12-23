@@ -65,6 +65,7 @@ pub mod validation;
 pub use dnoise_core::{Acquisition, DecodedFrame, Denoiser};
 pub use error::{DecodeError, DnoiseError, Result};
 pub use mobility::MobilityScale;
+pub use optional::IsoRescueStats;
 pub use params::{
     BoxCentroidParams, CropParams, DdaWindowParams, DiaMs1WindowParams, DiaWindowParams,
     FilterParams, HaloParams, Ms1PolygonParams, MsmsFilterParams, NeighborParams, SmoothParams,

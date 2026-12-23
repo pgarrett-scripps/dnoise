@@ -274,7 +274,8 @@ struct Cli {
 
     /// Experimental, off by default: also keep MS1 points of shorter streaks
     /// (length 3, gap 4) that have an isotope partner at m/z +-1.00336/z, z 2 or
-    /// 3, within 2 scans and 2 TOF indices.
+    /// 3, within 2 scans and 2 TOF indices. On a dense run, where one partner is
+    /// often chance, two in a row are needed.
     #[arg(long)]
     iso_rescue: bool,
     /// Experimental, off by default: learn the MS1 halo from this run instead of
@@ -284,7 +285,7 @@ struct Cli {
     halo_learned: bool,
     /// Experimental, off by default: drop MS1 points whose position (within 3
     /// scans and 2 TOF indices) is also occupied in all 4 reference frames 2 and 4
-    /// min before and after. Closer references on runs under 16 min, none under 4.
+    /// min before and after. Closer references on runs under 16 min, none under 8.
     #[arg(long)]
     constant_background: bool,
 

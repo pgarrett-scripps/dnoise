@@ -177,7 +177,7 @@ dnoise input.d output.d --iso-rescue --halo-learned --constant-background
 
 | Flag | What it does | Measured (Sage label-free quantification, DDA runs) |
 |---|---|---|
-| `--iso-rescue` | Also keeps points of shorter streaks (length 3, gap 4) that have an isotope partner at charge 2 or 3. | 0.03 to 2.2% fewer precursors quantified than a shorter streak setting that gives the same file size. Better on 0 of 6 runs. |
+| `--iso-rescue` | Also keeps points of shorter streaks (length 3, gap 4) that have an isotope partner at charge 2 or 3, or two in a row on dense runs. | 0.03 to 2.2% fewer precursors quantified than a shorter streak setting that gives the same file size. Better on 0 of 6 runs. Measured with one partner on every run. |
 | `--halo-learned` | Learns from the run how bright the halo around an ion is, instead of using the fixed `--halo-*` box. | Within 0.13 percentage points of the box. |
 | `--constant-background` | Drops points whose position is also occupied minutes before and after. | No consistent gain on 6 low-input runs. |
 

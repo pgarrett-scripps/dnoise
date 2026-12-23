@@ -43,6 +43,7 @@ use crate::filter::filter_iterated;
 use crate::frame::FlatFrame;
 use crate::halo::horizontal_halo_keep_mask;
 use crate::halo_learned::HaloProfile;
+use crate::iso_rescue;
 use crate::msms::MsmsKeep;
 use crate::neighbor::{NeighborIndex, NeighborUsage};
 use crate::params::{CropParams, FilterParams, HaloParams, MsmsFilterParams, Stages};
@@ -263,7 +264,7 @@ pub struct Denoiser<'a> {
     polygon: Option<PolygonGate>,
     crop: Option<CropGate>,
     neighbors: Option<NeighborIndex>,
-    tof2mz: Option<Tof2MzConverter>,
+    iso_rescue: Option<(Tof2MzConverter, iso_rescue::Rule)>,
     halo_profile: Option<HaloProfile>,
     background: Option<ConstantBackground>,
 }
@@ -300,7 +301,7 @@ impl<'a> Denoiser<'a> {
             polygon: None,
             crop: None,
             neighbors: None,
-            tof2mz: None,
+            iso_rescue: None,
             halo_profile: None,
             background: None,
         })
@@ -387,10 +388,23 @@ impl<'a> Denoiser<'a> {
         self.polygon = gate.filter(|_| self.stages.ms1_polygon.is_some() && !self.crop_only);
     }
 
-    /// The run's TOF -> m/z map, for the experimental isotope rescue. Without it,
-    /// or when [`Stages::iso_rescue`] is off, the rescue does not run.
-    pub fn set_tof2mz(&mut self, tof2mz: Option<Tof2MzConverter>) {
-        self.tof2mz = tof2mz.filter(|_| self.stages.iso_rescue);
+    /// The run's TOF -> m/z map and the partner rule of the experimental isotope
+    /// rescue, from [`Self::isotope_partners`] on a few frames. Without them, or
+    /// when [`Stages::iso_rescue`] is off, the rescue does not run.
+    pub fn set_iso_rescue(&mut self, rescue: Option<(Tof2MzConverter, iso_rescue::Rule)>) {
+        self.iso_rescue = rescue.filter(|_| self.stages.iso_rescue);
+    }
+
+    /// How often weak points of raw MS1 frame `frame` find an isotope partner,
+    /// truly and by chance ([`crate::iso_rescue`]). Attach the gates first.
+    pub fn isotope_partners(
+        &self,
+        frame: &FlatFrame,
+        tof2mz: &Tof2MzConverter,
+    ) -> iso_rescue::Partners {
+        iso_rescue::Partners::measure(frame, &self.params, tof2mz, |f, keep| {
+            self.apply_ms1_gates(f, keep)
+        })
     }
 
     /// The profile of the experimental learned halo. Ignored when
@@ -431,7 +445,7 @@ impl<'a> Denoiser<'a> {
 
     /// True when the isotope rescue runs.
     pub fn iso_rescue(&self) -> bool {
-        self.tof2mz.is_some()
+        self.iso_rescue.is_some()
     }
 
     /// The point-level region-of-interest crop (every frame).
@@ -951,8 +965,10 @@ impl<'a> Denoiser<'a> {
 
     /// The MS1 streak filter, widened by the isotope rescue when that is on.
     fn streak_keep(&self, frame: &FlatFrame) -> Vec<bool> {
-        match &self.tof2mz {
-            Some(tof2mz) => crate::iso_rescue::streak_and_rescue(frame, &self.params, tof2mz),
+        match &self.iso_rescue {
+            Some((tof2mz, rule)) => {
+                iso_rescue::streak_and_rescue(frame, &self.params, tof2mz, *rule)
+            }
             None => filter_iterated(frame, &self.params),
         }
     }
@@ -1094,7 +1110,7 @@ mod tests {
                 tof_hi: 160_000,
             };
             d.set_dia_ms1_gate(DiaMs1Gate::build(&[window], 700));
-            d.set_tof2mz(rescue.then_some(tof2mz));
+            d.set_iso_rescue(rescue.then_some((tof2mz, iso_rescue::Rule::OnePartner)));
             let kept = d.denoise_ms1(0, &frame).unwrap().survivors;
             let mut tofs: Vec<u32> = kept.iter().map(|x| x.1).collect();
             tofs.dedup();

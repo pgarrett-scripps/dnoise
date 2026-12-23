@@ -82,8 +82,12 @@ pub struct DenoiseStats {
     pub active_gates: crate::provenance::ActiveGates,
     /// Multiple calibration segments were detected for physical gates or crops.
     pub multiple_calibrations: bool,
-    /// Experimental learned halo: parent ions its profile was made of. `None`
-    /// (and left out of the record) when the filter is off, like the next two.
+    /// Experimental isotope rescue: the partner rule used and the match rates it
+    /// was chosen from. `None` (and left out of the record) when the filter is
+    /// off, like the next three.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso_rescue: Option<crate::IsoRescueStats>,
+    /// Experimental learned halo: parent ions its profile was made of.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub halo_learned_parents: Option<u64>,
     /// Experimental constant background: step between reference frames in
@@ -741,6 +745,7 @@ fn run<F: FnMut(Progress)>(
             halo_learned: denoiser.halo_profile().is_some(),
             constant_background: denoiser.background().is_some(),
         },
+        iso_rescue: optional.iso_rescue,
         halo_learned_parents: optional.halo_learned_parents,
         background_step_seconds: optional.background_step_seconds,
         background_frames_without_references: optional.background_frames_without_references,

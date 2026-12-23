@@ -5,6 +5,7 @@ use dnoise::{
     CropParams, DenoiseStats, FilterParams, HaloParams, NeighborParams, RunContext, RunOptions,
     Stages, denoise_with_options,
 };
+use dnoise_core::iso_rescue::Rule;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -15,7 +16,7 @@ const ELUTING: u32 = 20_000;
 const CONSTANT: u32 = 30_000;
 const LONE: u32 = 35_000;
 /// The frame looked at, in the middle of the run.
-const FRAME: usize = 125;
+const FRAME: usize = 255;
 
 /// The fixture's TOF <-> m/z map.
 fn sqrt_mz(tof: f64) -> f64 {
@@ -31,12 +32,12 @@ fn parents(i: usize) -> impl Iterator<Item = u32> {
     (0..40).map(move |k| 50_000 + k * 1000 + (i as u32 / 10 * 97) % 700)
 }
 
-/// 260 MS1 frames one second apart. Bright ions change place every 10 s and each
+/// 520 MS1 frames one second apart. Bright ions change place every 10 s and each
 /// drags a weak halo 200 TOF indices behind it, too far for the box halo. One ion
 /// never leaves. While the frame under test is recorded there are also a normal
 /// ion, two 3-scan streaks one isotope spacing apart and a lone 3-scan streak.
 fn input(root: &Path) -> PathBuf {
-    common::ms1_run(root, "in.d", 260, |i| {
+    common::ms1_run(root, "in.d", 520, |i| {
         let mut p = Vec::new();
         let mut streak = |tof: u32, first: u32, len: u32, intensity: u32| {
             p.extend((first..first + len).map(|s| (s, tof, intensity)));
@@ -121,6 +122,10 @@ fn every_combination_removes_and_adds_what_it_should() {
         );
         assert_eq!(stats.halo_learned_parents.is_some(), learned);
         assert_eq!(
+            stats.iso_rescue.map(|r| r.rule),
+            rescue.then_some(Rule::OnePartner)
+        );
+        assert_eq!(
             stats.background_frames_without_references,
             background.then_some(0)
         );
@@ -160,8 +165,8 @@ fn with_a_crop_and_with_ms1_neighbors() {
     };
     // The references outside a retention-time crop still count.
     let crop = CropParams {
-        rt_min: Some(120.0 / 60.0),
-        rt_max: Some(130.0 / 60.0),
+        rt_min: Some(250.0 / 60.0),
+        rt_max: Some(260.0 / 60.0),
         ..Default::default()
     };
     let options = RunOptions {
@@ -209,6 +214,30 @@ fn with_a_crop_and_with_ms1_neighbors() {
         let error = denoise_with_options(&input, &out, &params, &stages, &options, |_| {});
         assert!(error.unwrap_err().to_string().contains("neighbor support"));
     }
+}
+
+/// On a run where unrelated streaks lie one isotope spacing apart by chance, one
+/// partner is no evidence.
+#[test]
+fn a_dense_run_needs_two_partners() {
+    let root = tempfile::tempdir().unwrap();
+    let input = common::ms1_run(root.path(), "dense.d", 20, |_| {
+        (0..400)
+            .flat_map(|n| (20..23).map(move |s| (s, 50_000 + 11 * n, 100)))
+            .collect()
+    });
+    let stages = Stages {
+        iso_rescue: true,
+        ..Default::default()
+    };
+    let out = root.path().join("out.d");
+    let stats = run(&input, &out, &stages, &RunOptions::default());
+    let rescue = stats.iso_rescue.unwrap();
+    assert_eq!(rescue.rule, Rule::TwoPartners);
+    assert!(rescue.false_partner_share > 0.2, "{rescue:?}");
+    assert!(tofs(&out, 10).is_empty());
+    let record = std::fs::read_to_string(out.join(dnoise::provenance::FILE_NAME)).unwrap();
+    assert!(record.contains("two_partners") && record.contains("false_partner_share"));
 }
 
 /// A run too short or too poor for a filter keeps its points and says so.

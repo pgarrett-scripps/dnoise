@@ -160,7 +160,7 @@ mobility_scale = "calibrated"
 
 # --- Optional MS1 filters (experimental, off by default) ---
 # None beat the plain streak filter in our tests. See docs/reference.md.
-# Also keep points of shorter streaks that have an isotope partner.
+# Also keep points of shorter streaks that have isotope partners.
 iso_rescue = false
 # Learn the MS1 halo from the run instead of using the halo_* box above.
 halo_learned = false

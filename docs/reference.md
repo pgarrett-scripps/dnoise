@@ -226,8 +226,21 @@ setting of equal file size (better on 0 of 6 runs), the learned halo stayed with
 consistent gain on 6 low-input runs. None was tested on DIA.
 
 **Isotope rescue** (`--iso-rescue`) widens the streak filter. A point the filter
-drops is kept when it survives length 3 and gap 4, and another such point lies at
-`m/z ± 1.00336 / z` for z = 2 or 3, within 2 scans and 2 TOF indices. The gates and
+drops is kept when it survives length 3 and gap 4 (a weak point) and has isotope
+partners. A partner is another point that survives length 3 and gap 4, at a multiple
+of `1.00336 / z` for z = 2 or 3, within 2 scans and 2 TOF indices. How many are needed
+is decided once per run:
+
+- **One partner**, one spacing above or below, when chance matches are rare.
+- **Two partners** otherwise. With the point they must form three isotope positions in
+  a row at one charge, and the streak filter itself must keep at least one of them.
+
+To decide, dnoise looks at the weak points of 16 MS1 frames spread over the run and
+counts those with a partner at the isotope spacing and at four spacings no isotope has
+(0.07 and 0.11 Th off). One partner is enough when the false matches are at most 5% of
+the real ones. The rule and both shares are logged and recorded under
+`stats.iso_rescue` in the provenance. The quantification results above were measured
+with one partner on every run. The gates and
 the halo filter come after it and can still drop a rescued point. When an MS1 gate
 is active, partners outside its m/z range do not count. It does nothing when the
 streak filter already runs at length 3 or less and gap 4 or more.
@@ -249,10 +262,10 @@ four** reference frames:
 - Near the start or end of the run, times outside it are replaced by the next ones on
   the other side: 2, 4, 6 and 8 min after the first frame, for example.
 - That needs 16 min of MS1. A shorter run uses an eighth of its length as the step
-  instead of 2 min, so 5 min of MS1 looks about 37 s and 75 s away. The length counts
-  is that of the recorded MS1, which is longer than the gradient.
-- Under 4 min of MS1 the step would fall below 30 s, where a reference can still show
-  the same peptide. The filter does not run then, and says so in a warning.
+  instead of 2 min, so 12 min of MS1 looks 90 s and 180 s away. What counts is
+  the time covered by the recorded MS1, which is longer than the gradient.
+- Under 8 min of MS1 the step would fall below 60 s, where much of what matches is
+  slow-eluting signal. The filter does not run then, and says so in a warning.
 - A frame without all four references (a gap in the acquisition) keeps all its
   points, with a warning that counts such frames.
 

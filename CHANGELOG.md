@@ -18,10 +18,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--halo-learned` and `--constant-background` (config keys `iso_rescue`,
   `halo_learned`, `constant_background`, and switches in the GUI). None beat the
   plain streak filter in Sage label-free quantification on DDA runs, and none was
-  tested on DIA. The README gives the results. Output and records of a run without
+  tested on DIA. The README gives the results. Isotope rescue asks for two partners
+  instead of one on runs where chance matches are common, and the constant-background
+  filter does not run on less than 8 min of MS1. Output and records of a run without
   them are unchanged.
 - `dnoise-core`: new modules `iso_rescue`, `halo_learned` and `background`, and on
-  `Denoiser` the methods `set_tof2mz`, `set_halo_profile`, `set_background`,
+  `Denoiser` the methods `set_iso_rescue`, `isotope_partners`, `set_halo_profile`, `set_background`,
   `background_positions`, `iso_rescue`, `halo_profile` and `background`.
 - `dnoise-core`: new module `auto` (estimator, grid, choice rule) and
   `CropParams::contains_rt`.
@@ -39,7 +41,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking in the same way** for the optional filters: `Config`, `Stages`,
   `config::ResolvedConfig` and `provenance::ActiveGates` gain `iso_rescue`,
   `halo_learned` and `constant_background`, and `DenoiseStats` gains
-  `halo_learned_parents`, `background_step_seconds` and
+  `iso_rescue`, `halo_learned_parents`, `background_step_seconds` and
   `background_frames_without_references`. All are left out when their filter is off.
 - MS/MS frames that no stage changes keep their stored record instead of being
   encoded again. They are still decoded, for the statistics and to find damage,

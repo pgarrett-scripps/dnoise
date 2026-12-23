@@ -564,8 +564,8 @@ pub struct Stages<'a> {
     /// `None` disables it.
     pub ms1_polygon: Option<&'a Ms1PolygonParams>,
     /// **Experimental**, off by default: also keep MS1 points of shorter streaks
-    /// that have an isotope partner ([`crate::iso_rescue`]). Needs the run's m/z
-    /// map ([`crate::Denoiser::set_tof2mz`]). Left out of the serialized form when
+    /// that have isotope partners ([`crate::iso_rescue`]). Needs the run's m/z
+    /// map and partner rule ([`crate::Denoiser::set_iso_rescue`]). Left out of the serialized form when
     /// off, like the next two.
     #[serde(skip_serializing_if = "is_false")]
     pub iso_rescue: bool,

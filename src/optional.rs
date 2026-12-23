@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use dnoise_core::background::{self, ConstantBackground, MIN_STEP_SECONDS};
 use dnoise_core::halo_learned::{HaloLearner, MIN_PARENTS, select_pairs};
+use dnoise_core::iso_rescue::{Partners, Rule, sample_frames};
 use rayon::prelude::*;
 use tracing::{info, warn};
 
@@ -17,10 +18,25 @@ use crate::frame::FlatFrame;
 use crate::tsr::{FrameReader, MetadataReader};
 use crate::{Denoiser, DnoiseError, Result};
 
+/// How the isotope rescue ran.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct IsoRescueStats {
+    /// The partner rule used.
+    pub rule: Rule,
+    /// Weak streak points on the frames sampled to choose it.
+    pub weak_points: u64,
+    /// Share of them with a partner at the isotope spacing.
+    pub partner_share: f64,
+    /// Share of them with a partner at a spacing no isotope has: chance matches.
+    pub false_partner_share: f64,
+}
+
 /// What the filters found, for the run record. A field is `None` when its filter
 /// is off.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Prepared {
+    /// The isotope rescue's rule and the match rates it was chosen from.
+    pub iso_rescue: Option<IsoRescueStats>,
     /// Parent ions the learned halo profile was made of.
     pub halo_learned_parents: Option<u64>,
     /// Step between constant-background references in seconds; 0 when the run is
@@ -80,7 +96,31 @@ pub(crate) fn prepare(
         profile = Some(learned);
     }
     let plan = background::plan(denoiser.meta()).filter(|_| stages.constant_background);
-    denoiser.set_tof2mz(tof2mz);
+    if let Some(tof2mz) = tof2mz.filter(|_| stages.iso_rescue) {
+        let on = &*denoiser;
+        let found = sample_frames(on.meta())
+            .par_iter()
+            .map(|&i| -> Result<Partners> {
+                let frame = read_frame(on, reader, i, cancel)?;
+                Ok(on.isotope_partners(&frame, &tof2mz))
+            })
+            .try_reduce(Partners::default, |a, b| Ok(a.merge(b)))?;
+        let stats = IsoRescueStats {
+            rule: found.rule(),
+            weak_points: found.weak,
+            partner_share: found.real_share(),
+            false_partner_share: found.false_share(),
+        };
+        info!(
+            rule = ?stats.rule,
+            weak_points = stats.weak_points,
+            partner_share = stats.partner_share,
+            false_partner_share = stats.false_partner_share,
+            "isotope rescue: rule chosen"
+        );
+        out.iso_rescue = Some(stats);
+        denoiser.set_iso_rescue(Some((tof2mz, stats.rule)));
+    }
     denoiser.set_halo_profile(profile);
     if !stages.constant_background {
         return Ok(out);
