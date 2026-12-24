@@ -1,4 +1,4 @@
-//! The experimental optional MS1 filters, end to end on a synthetic run.
+//! The experimental learned halo, end to end on a synthetic run.
 mod common;
 use dnoise::codec::decode_frame_type2;
 use dnoise::{
@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 /// TOF index of each kind of ion in the frame under test.
 const HALO_OFFSET: u32 = 200;
 const ELUTING: u32 = 20_000;
-const CONSTANT: u32 = 30_000;
 const LONE: u32 = 35_000;
 /// The frame looked at, in the middle of the run.
 const FRAME: usize = 255;
@@ -23,9 +22,9 @@ fn parents(i: usize) -> impl Iterator<Item = u32> {
 }
 
 /// 520 MS1 frames one second apart. Bright ions change place every 10 s and each
-/// drags a weak halo 200 TOF indices behind it, too far for the box halo. One ion
-/// never leaves. While the frame under test is recorded there are also a normal
-/// ion and a 3-scan streak, too short for the streak filter.
+/// drags a weak halo 200 TOF indices behind it, too far for the box halo. While the
+/// frame under test is recorded there are also a normal ion and a 3-scan streak,
+/// too short for the streak filter.
 fn input(root: &Path) -> PathBuf {
     common::ms1_run(root, "in.d", 520, |i| {
         let mut p = Vec::new();
@@ -36,7 +35,6 @@ fn input(root: &Path) -> PathBuf {
             streak(t, 20, 8, 50_000);
             streak(t + HALO_OFFSET, 20, 8, 200);
         }
-        streak(CONSTANT, 10, 8, 100);
         if i / 10 == FRAME / 10 {
             streak(ELUTING, 10, 8, 100);
             streak(LONE, 30, 3, 100);
@@ -64,46 +62,31 @@ fn run(input: &Path, output: &Path, stages: &Stages, options: &RunOptions) -> De
     denoise_with_options(input, output, &params, stages, options, |_| {}).unwrap()
 }
 
-fn expected(learned: bool, background: bool) -> BTreeSet<u32> {
+fn expected(learned: bool) -> BTreeSet<u32> {
     let mut want: BTreeSet<u32> = parents(FRAME).collect();
     want.insert(ELUTING);
     if !learned {
         want.extend(parents(FRAME).map(|t| t + HALO_OFFSET));
     }
-    if !background {
-        want.insert(CONSTANT);
-    }
     want
 }
 
 #[test]
-fn every_combination_removes_and_adds_what_it_should() {
+fn removes_the_halo_and_nothing_else() {
     let root = tempfile::tempdir().unwrap();
     let input = input(root.path());
     let halo = HaloParams::default();
-    for bits in 0..4 {
-        let (learned, background) = (bits & 1 > 0, bits & 2 > 0);
+    for learned in [false, true] {
         let stages = Stages {
             halo: Some(&halo),
             halo_learned: learned,
-            constant_background: background,
             ..Default::default()
         };
-        let out = root.path().join(format!("{bits}.d"));
+        let out = root.path().join(format!("{learned}.d"));
         let stats = run(&input, &out, &stages, &RunOptions::default());
-        assert_eq!(tofs(&out, FRAME), expected(learned, background), "{bits}");
-        assert_eq!(
-            (
-                stats.active_gates.halo_learned,
-                stats.active_gates.constant_background
-            ),
-            (learned, background)
-        );
+        assert_eq!(tofs(&out, FRAME), expected(learned), "{learned}");
+        assert_eq!(stats.active_gates.halo_learned, learned);
         assert_eq!(stats.halo_learned_parents.is_some(), learned);
-        assert_eq!(
-            stats.background_frames_without_references,
-            background.then_some(0)
-        );
 
         // The streaming entry point gives the same points.
         let params = FilterParams::default();
@@ -116,12 +99,7 @@ fn every_combination_removes_and_adds_what_it_should() {
 
         // An unused filter leaves no trace in the record.
         let record = std::fs::read_to_string(out.join(dnoise::provenance::FILE_NAME)).unwrap();
-        for (name, on) in [
-            ("halo_learned", learned),
-            ("constant_background", background),
-        ] {
-            assert_eq!(record.contains(name), on, "{name} {bits}");
-        }
+        assert_eq!(record.contains("halo_learned"), learned);
     }
 }
 
@@ -130,13 +108,11 @@ fn with_a_crop_and_with_ms1_neighbors() {
     let root = tempfile::tempdir().unwrap();
     let input = input(root.path());
     let halo = HaloParams::default();
-    let all = Stages {
+    let on = Stages {
         halo: Some(&halo),
         halo_learned: true,
-        constant_background: true,
         ..Default::default()
     };
-    // The references outside a retention-time crop still count.
     let crop = CropParams {
         rt_min: Some(250.0 / 60.0),
         rt_max: Some(260.0 / 60.0),
@@ -147,8 +123,8 @@ fn with_a_crop_and_with_ms1_neighbors() {
         ..Default::default()
     };
     let out = root.path().join("crop.d");
-    run(&input, &out, &all, &options);
-    assert_eq!(tofs(&out, FRAME), expected(true, true));
+    run(&input, &out, &on, &options);
+    assert_eq!(tofs(&out, FRAME), expected(true));
     assert!(tofs(&out, 100).is_empty());
 
     // Crop-only runs no filter.
@@ -158,37 +134,25 @@ fn with_a_crop_and_with_ms1_neighbors() {
         ..Default::default()
     };
     let out = root.path().join("crop_only.d");
-    let stats = run(&input, &out, &all, &options);
+    let stats = run(&input, &out, &on, &options);
     assert!(tofs(&out, FRAME).contains(&LONE));
-    assert!(!stats.active_gates.halo_learned && !stats.active_gates.constant_background);
+    assert!(!stats.active_gates.halo_learned);
 
     let near = Stages {
-        halo: Some(&halo),
-        constant_background: true,
         frame_half_width: 1,
         neighbors: NeighborParams::default(),
-        ..Default::default()
-    };
-    let out = root.path().join("near.d");
-    run(&input, &out, &near, &RunOptions::default());
-    let got = tofs(&out, FRAME);
-    assert!(got.contains(&ELUTING) && !got.contains(&CONSTANT));
-
-    let stages = Stages {
-        halo_learned: true,
-        constant_background: false,
-        ..near
+        ..on
     };
     let params = FilterParams::default();
     let out = root.path().join("refused.d");
     let options = RunOptions::default();
-    let error = denoise_with_options(&input, &out, &params, &stages, &options, |_| {});
+    let error = denoise_with_options(&input, &out, &params, &near, &options, |_| {});
     assert!(error.unwrap_err().to_string().contains("neighbor support"));
 }
 
-/// A run too short or too poor for a filter keeps its points and says so.
+/// On a run with too few parent ions the box runs, and the record says so.
 #[test]
-fn a_filter_that_cannot_run_changes_nothing_and_warns() {
+fn falls_back_to_the_box_and_warns() {
     let root = tempfile::tempdir().unwrap();
     let input = common::fixture(root.path(), "in.d", false);
     let halo = HaloParams::default();
@@ -198,7 +162,6 @@ fn a_filter_that_cannot_run_changes_nothing_and_warns() {
     };
     let on = Stages {
         halo_learned: true,
-        constant_background: true,
         ..off
     };
     let (a, b) = (root.path().join("off.d"), root.path().join("on.d"));
@@ -207,16 +170,14 @@ fn a_filter_that_cannot_run_changes_nothing_and_warns() {
     let bin = |d: &Path| std::fs::read(d.join("analysis.tdf_bin")).unwrap();
     assert!(bin(&a) == bin(&b));
     assert_eq!(stats.halo_learned_parents, Some(0));
-    assert_eq!(stats.background_step_seconds, Some(0.0));
     let history = dnoise::provenance::read(&b).unwrap().unwrap();
     let warnings = history["history"][0]["warnings"].to_string();
     assert!(warnings.contains("too few parent ions"), "{warnings}");
-    assert!(warnings.contains("too short"), "{warnings}");
 }
 
 #[cfg(feature = "cli")]
 #[test]
-fn flags_config_keys_and_auto() {
+fn flag_config_key_and_auto() {
     let root = tempfile::tempdir().unwrap();
     let input = input(root.path());
     let cli = |out: &Path, args: &[&str]| {
@@ -229,11 +190,11 @@ fn flags_config_keys_and_auto() {
         let err = String::from_utf8_lossy(&result.stderr).into_owned();
         (result.status.success(), err)
     };
-    let flags = ["--halo-learned", "--constant-background"];
+    let flags = ["--halo-learned"];
     let a = root.path().join("flags.d");
     let (ok, err) = cli(&a, &flags);
     assert!(ok, "{err}");
-    assert_eq!(tofs(&a, FRAME), expected(true, true));
+    assert_eq!(tofs(&a, FRAME), expected(true));
 
     // The recipe a run writes reproduces it.
     let recipe = a.join(dnoise::provenance::CONFIG_NAME);
@@ -243,7 +204,7 @@ fn flags_config_keys_and_auto() {
     let bin = |d: &Path| std::fs::read(d.join("analysis.tdf_bin")).unwrap();
     assert!(bin(&a) == bin(&b));
 
-    // Auto picks the same length and gap whatever optional filter is on.
+    // Auto picks the same length and gap with and without the learned halo.
     let picks = [&["--auto"][..], &[&["--auto"][..], &flags].concat()].map(|args| {
         let out = root.path().join(format!("auto{}.d", args.len()));
         let (ok, err) = cli(&out, args);

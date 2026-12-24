@@ -16,7 +16,6 @@ use tracing::info;
 const EVERYDAY: &str = "Everyday options";
 const STREAK: &str = "Streak filter";
 const HALO: &str = "Halo filter";
-const OPTIONAL: &str = "Optional filters (experimental)";
 const GATES: &str = "MS1 gates";
 const MSMS: &str = "MS/MS";
 const CROP: &str = "Crop";
@@ -134,17 +133,11 @@ struct Cli {
     /// Halo: reference-box half-width along ion-mobility scan.
     #[arg(long, help_heading = HALO, hide_short_help = true)]
     halo_scan_half_width: Option<usize>,
-
     /// Experimental, off by default: learn the MS1 halo from this run instead of
     /// using the fixed --halo-* box. The box runs when the run gives too few
     /// parent ions.
-    #[arg(long, help_heading = OPTIONAL, hide_short_help = true)]
+    #[arg(long, help_heading = HALO, hide_short_help = true)]
     halo_learned: bool,
-    /// Experimental, off by default: drop MS1 points whose position (within 3
-    /// scans and 2 TOF indices) is also occupied in all 4 reference frames 2 and 4
-    /// min before and after. Closer references on runs under 16 min, none under 8.
-    #[arg(long, help_heading = OPTIONAL, hide_short_help = true)]
-    constant_background: bool,
 
     /// diaPASEF only: drop MS1 points whose (m/z, mobility) falls outside every
     /// isolation window (precursors that are never fragmented). Windows are padded
@@ -602,9 +595,6 @@ fn denoise() -> Result<()> {
     }
     if cli.halo_learned {
         cfg.halo_learned = Some(true);
-    }
-    if cli.constant_background {
-        cfg.constant_background = Some(true);
     }
     if cli.linear_mobility {
         cfg.mobility_scale = Some(dnoise::MobilityScale::Linear);

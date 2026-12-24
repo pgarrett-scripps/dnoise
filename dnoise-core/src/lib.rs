@@ -43,7 +43,6 @@
 
 pub mod auto;
 pub mod average;
-pub mod background;
 pub mod box_centroid;
 pub mod convert;
 pub mod crop;

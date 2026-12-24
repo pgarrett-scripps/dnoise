@@ -35,12 +35,9 @@ pub struct ActiveGates {
     /// Independent DIA MS/MS window filtering.
     pub dia_per_window: bool,
     /// Experimental learned halo in place of the box halo on MS1. Left out of
-    /// the record when it did not run, like the next one.
+    /// the record when it did not run.
     #[serde(skip_serializing_if = "is_false")]
     pub halo_learned: bool,
-    /// Experimental constant-background filter on MS1.
-    #[serde(skip_serializing_if = "is_false")]
-    pub constant_background: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -121,15 +118,6 @@ pub fn report(
     }
     if stages.halo_learned && !stats.active_gates.halo_learned && !options.crop_only {
         warnings.push("learned halo requested but the run gave too few parent ions; the box halo filter ran instead");
-    }
-    if stages.constant_background && !stats.active_gates.constant_background && !options.crop_only {
-        warnings.push(
-            "constant background filter requested but the run is too short for it; it did not run",
-        );
-    }
-    if stats.background_frames_without_references.unwrap_or(0) > 0 {
-        warnings
-            .push("some MS1 frames lack constant background references and keep all their points");
     }
     let mut value = json!({
         "schema_version": 1, "tool": "dnoise", "software_version": env!("CARGO_PKG_VERSION"),

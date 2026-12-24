@@ -32,7 +32,6 @@
 //! The order of the stages is an internal detail of this module and may change
 //! between releases; callers never sequence stages themselves.
 
-use crate::background::ConstantBackground;
 use crate::box_centroid::box_centroid;
 use crate::crop::CropGate;
 use crate::dia_ms1::DiaMs1Gate;
@@ -179,7 +178,6 @@ pub fn effective_stages<'a>(
     }
     if crop_only {
         effective.halo_learned = false;
-        effective.constant_background = false;
     }
     // Both out-of-window gates act on MS/MS frames only, and MS/MS frames are
     // filtered only with `denoise_msms` or `filter_all_frames` (a PRM/DIA
@@ -262,7 +260,6 @@ pub struct Denoiser<'a> {
     crop: Option<CropGate>,
     neighbors: Option<NeighborIndex>,
     halo_profile: Option<HaloProfile>,
-    background: Option<ConstantBackground>,
 }
 
 impl<'a> Denoiser<'a> {
@@ -298,7 +295,6 @@ impl<'a> Denoiser<'a> {
             crop: None,
             neighbors: None,
             halo_profile: None,
-            background: None,
         })
     }
 
@@ -390,33 +386,9 @@ impl<'a> Denoiser<'a> {
         self.halo_profile = profile.filter(|p| self.stages.halo_learned && p.is_usable());
     }
 
-    /// The reference frames of the experimental constant-background filter.
-    /// Ignored when [`Stages::constant_background`] is off.
-    pub fn set_background(&mut self, background: Option<ConstantBackground>) {
-        self.background = background.filter(|_| self.stages.constant_background);
-    }
-
-    /// The positions a reference frame occupies ([`crate::background`]): the
-    /// points of raw MS1 frame `frame` that survive this run's MS1 stages. Attach
-    /// the gates and the halo profile first.
-    pub fn background_positions(&self, frame: &FlatFrame) -> Vec<u64> {
-        let keep = self.ms1_keep(frame);
-        let mut positions: Vec<u64> = (0..frame.len())
-            .filter(|&i| keep[i])
-            .map(|i| crate::kernel::key(frame.scan[i], frame.tof[i]))
-            .collect();
-        positions.sort_unstable();
-        positions
-    }
-
     /// The learned halo profile in use, if any.
     pub fn halo_profile(&self) -> Option<&HaloProfile> {
         self.halo_profile.as_ref()
-    }
-
-    /// The constant-background references in use, if any.
-    pub fn background(&self) -> Option<&ConstantBackground> {
-        self.background.as_ref()
     }
 
     /// The point-level region-of-interest crop (every frame).
@@ -704,7 +676,7 @@ impl<'a> Denoiser<'a> {
         let mut keep = if crop_only {
             vec![true; to_filter.len()]
         } else if meta_i.is_ms1() {
-            let mut keep = match neighborhood_mask {
+            match neighborhood_mask {
                 // Temporal support already ran streak and halo on the summed
                 // neighborhood; only the gates remain.
                 Some(mut keep) => {
@@ -712,11 +684,7 @@ impl<'a> Denoiser<'a> {
                     keep
                 }
                 None => self.ms1_keep(to_filter),
-            };
-            if let Some(b) = &self.background {
-                b.apply(to_filter, meta_i.rt, &mut keep);
             }
-            keep
         } else if let Some(mask) = neighborhood_mask {
             mask
         } else if let Some((mp, windows)) = prm_msms {

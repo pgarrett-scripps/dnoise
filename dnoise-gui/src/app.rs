@@ -311,12 +311,11 @@ impl DnoiseApp {
 
         ui.separator();
 
-        ui.label("Optional MS1 filters (experimental, off by default)");
+        ui.label("Learned halo (experimental, off by default)");
         ui.add_enabled(
             s.halo,
             egui::Checkbox::new(&mut s.halo_learned, "Learned halo (replaces the box)"),
         );
-        ui.checkbox(&mut s.constant_background, "Constant background");
 
         ui.separator();
 

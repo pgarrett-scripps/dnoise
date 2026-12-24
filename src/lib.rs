@@ -45,10 +45,10 @@ pub mod codec;
 #[cfg(feature = "config")]
 pub mod config;
 pub mod error;
+mod learned_halo;
 pub mod mobility;
 pub mod msms;
 mod neighbor;
-mod optional;
 pub mod tsr;
 pub mod units;
 pub mod writer;

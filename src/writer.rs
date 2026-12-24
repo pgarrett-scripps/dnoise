@@ -83,17 +83,9 @@ pub struct DenoiseStats {
     /// Multiple calibration segments were detected for physical gates or crops.
     pub multiple_calibrations: bool,
     /// Experimental learned halo: parent ions its profile was made of. `None`
-    /// (and left out of the record) when the filter is off, like the next two.
+    /// (and left out of the record) when the filter is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub halo_learned_parents: Option<u64>,
-    /// Experimental constant background: step between reference frames in
-    /// seconds, 0 when the run is too short for the filter.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub background_step_seconds: Option<f64>,
-    /// Experimental constant background: MS1 frames that lack reference frames
-    /// and kept all their points.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub background_frames_without_references: Option<usize>,
 }
 
 /// Progress update passed to the callback of [`denoise_with_progress`].
@@ -543,7 +535,8 @@ fn run<F: FnMut(Progress)>(
     denoiser.set_polygon_gate(polygon_gate);
     denoiser.set_crop_gate(crop_gate);
     denoiser.set_rt_crop(crop);
-    let optional = crate::optional::prepare(&mut denoiser, &reader, &in_tdf, cancel)?;
+    let halo_learned_parents =
+        crate::learned_halo::prepare(&mut denoiser, &reader, &in_tdf, cancel)?;
     let denoiser = denoiser;
 
     // Frames to process. In a dry run with `sample` set, this is a deterministic
@@ -742,11 +735,8 @@ fn run<F: FnMut(Progress)>(
                 && !crop_only
                 && (stages.filter_all_frames || denoise_msms.is_some()),
             halo_learned: denoiser.halo_profile().is_some(),
-            constant_background: denoiser.background().is_some(),
         },
-        halo_learned_parents: optional.halo_learned_parents,
-        background_step_seconds: optional.background_step_seconds,
-        background_frames_without_references: optional.background_frames_without_references,
+        halo_learned_parents,
         multiple_calibrations: {
             let (mz, im) = tdf::count_calibration_segments(&in_tdf)?;
             mz > 1 || im > 1
@@ -1154,7 +1144,7 @@ impl<'a> RunContext<'a> {
         denoiser.set_dda_windows(dda_windows);
         denoiser.set_dia_ms1_gate(dia_ms1_gate);
         denoiser.set_polygon_gate(polygon_gate);
-        crate::optional::prepare(&mut denoiser, &reader, &in_tdf, None)?;
+        crate::learned_halo::prepare(&mut denoiser, &reader, &in_tdf, None)?;
 
         let md = MetadataReader::new(&in_tdf).map_err(|e| DnoiseError::Metadata(e.to_string()))?;
         // The accessor serves the run's scale; a multi-calibration run (which the

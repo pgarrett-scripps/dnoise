@@ -19,7 +19,7 @@
 use crate::frame::FlatFrame;
 use crate::kernel::{
     Scratch, accept, in_tof_order, is_sorted_by_tof, iterate_from, iterated_sorted, key,
-    near_sweep, span_stats_sorted, subset, tof_order,
+    span_stats_sorted, subset, tof_order,
 };
 use crate::params::FilterParams;
 
@@ -166,10 +166,45 @@ pub fn support_keys(frames: &[&FlatFrame], base: &FilterParams) -> Vec<u64> {
 /// Per point: is any key within [`SUPPORT_SCAN_RADIUS`] scans and
 /// [`SUPPORT_TOF_RADIUS`] TOF indices? `keys` as from [`support_keys`].
 pub fn near(frame: &FlatFrame, keys: &[u64]) -> Vec<bool> {
-    in_tof_order(frame, |f| {
-        let targets = (0..f.len()).map(|i| (f.scan[i], f.tof[i]));
-        near_sweep(targets, keys, SUPPORT_SCAN_RADIUS, SUPPORT_TOF_RADIUS)
-    })
+    in_tof_order(frame, |f| near_sorted(f, keys))
+}
+
+/// [`near`] on a frame sorted by TOF: one sweep over points and keys with a
+/// per-scan count of the keys inside the TOF window.
+fn near_sorted(f: &FlatFrame, keys: &[u64]) -> Vec<bool> {
+    let ds = SUPPORT_SCAN_RADIUS as usize;
+    let dt = SUPPORT_TOF_RADIUS;
+    let n = f.len();
+    let mut out = vec![false; n];
+    if n == 0 || keys.is_empty() {
+        return out;
+    }
+    let kt = |k: u64| (k >> 32) as u32;
+    let ks = |k: u64| (k & 0xffff_ffff) as usize;
+    let max_scan = keys.iter().map(|&k| ks(k)).max().unwrap_or(0);
+    let mut cnt = vec![0u32; max_scan + 1];
+    let (mut lo, mut hi) = (0usize, 0usize);
+    let mut i = 0;
+    while i < n {
+        let t = f.tof[i];
+        let (lo_v, hi_v) = (t.saturating_sub(dt), t.saturating_add(dt));
+        while hi < keys.len() && kt(keys[hi]) <= hi_v {
+            cnt[ks(keys[hi])] += 1;
+            hi += 1;
+        }
+        while lo < hi && kt(keys[lo]) < lo_v {
+            cnt[ks(keys[lo])] -= 1;
+            lo += 1;
+        }
+        while i < n && f.tof[i] == t {
+            let s = f.scan[i] as usize;
+            let a = s.saturating_sub(ds);
+            let b = (s + ds).min(max_scan);
+            out[i] = a <= b && cnt[a..=b].iter().any(|&c| c > 0);
+            i += 1;
+        }
+    }
+    out
 }
 
 /// Per point: occupied-scan count and summed window intensity of the

@@ -14,15 +14,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   measured about 40 s away) that each setting keeps, on 40 evenly spaced MS1
   frames. It reads no search result. The chosen values are recorded as plain
   settings. Identifications on DIA after auto mode are untested.
-- Two optional MS1 filters (experimental, off by default): `--halo-learned` and
-  `--constant-background` (config keys `halo_learned` and `constant_background`, and
-  switches in the GUI). Neither beat the plain streak filter in Sage label-free
-  quantification on DDA runs, and neither was tested on DIA. Neither is recommended.
-  The README gives the results. The constant-background filter does not run on less than 8 min of MS1.
-  Output and records of a run without them are unchanged.
-- `dnoise-core`: new modules `halo_learned` and `background`, and on `Denoiser` the
-  methods `set_halo_profile`, `set_background`, `background_positions`,
-  `halo_profile` and `background`.
+- Learned halo (experimental, off by default): `--halo-learned` (config key
+  `halo_learned`, and a switch in the GUI) learns the MS1 halo from the run in place of
+  the fixed box. It did not beat the box in Sage label-free quantification on DDA runs,
+  and was not tested on DIA. Output and records of a run without it are unchanged.
+- `dnoise-core`: new module `halo_learned`, and on `Denoiser` the methods
+  `set_halo_profile` and `halo_profile`.
 - Low-signal warning: when neither a length, a gap nor `--auto` is set, dnoise
   estimates how much of the repeated MS1 signal the default settings keep and warns
   below 76%. This happens with low-input samples. Dense files (a median above 270,000
@@ -48,11 +45,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   gains the fields `auto`, `auto_limit` and `signal_check`, so a struct literal needs them or
   `..Default::default()`. They are never serialized when unset, so default output
   and provenance are unchanged.
-- **Breaking in the same way** for the optional filters: `Config`, `Stages`,
-  `config::ResolvedConfig` and `provenance::ActiveGates` gain
-  `halo_learned` and `constant_background`, and `DenoiseStats` gains
-  `halo_learned_parents`, `background_step_seconds` and
-  `background_frames_without_references`. All are left out when their filter is off.
+- **Breaking in the same way** for the learned halo: `Config`, `Stages`,
+  `config::ResolvedConfig` and `provenance::ActiveGates` gain `halo_learned`, and
+  `DenoiseStats` gains `halo_learned_parents`. Both are left out when it is off.
 - MS/MS frames that no stage changes keep their stored record instead of being
   encoded again. They are still decoded, for the statistics and to find damage,
   with and without `--skip-validation`. The same holds for every frame of a

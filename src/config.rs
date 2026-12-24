@@ -83,12 +83,10 @@ pub struct Config {
     /// Deprecated in 0.5.0, like `dia_ms1_overlap_reach`.
     #[serde(skip_serializing)]
     pub ms1_polygon_overlap_reach: Option<f64>,
-    // Experimental optional MS1 filters, off by default. Left out of the
+    // Experimental learned halo, off by default. Left out of the
     // serialized form when unset, so records of other runs are unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub halo_learned: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub constant_background: Option<bool>,
     /// `"calibrated"` (default) or `"linear"`.
     pub mobility_scale: Option<crate::mobility::MobilityScale>,
     // Region-of-interest crop.
@@ -296,8 +294,6 @@ pub struct ResolvedConfig {
     pub ms1_polygon: Option<Ms1PolygonParams>,
     /// Resolved experimental learned halo.
     pub halo_learned: bool,
-    /// Resolved experimental constant-background filter.
-    pub constant_background: bool,
     /// Resolved scan ↔ 1/K0 scale.
     pub mobility_scale: crate::mobility::MobilityScale,
     /// Resolved processing option.
@@ -331,7 +327,6 @@ impl ResolvedConfig {
             dia_ms1: self.dia_ms1.as_ref(),
             ms1_polygon: self.ms1_polygon.as_ref(),
             halo_learned: self.halo_learned,
-            constant_background: self.constant_background,
             mobility_scale: self.mobility_scale,
         }
     }
@@ -478,7 +473,6 @@ impl Config {
             dia_ms1,
             ms1_polygon,
             halo_learned: self.halo_learned.unwrap_or(false),
-            constant_background: self.constant_background.unwrap_or(false),
             mobility_scale: self.mobility_scale.unwrap_or_default(),
             crop: CropParams {
                 mz_min: self.mz_min,
@@ -597,7 +591,6 @@ impl Config {
         }
         // Written only when on, so records of other runs are unchanged.
         c.halo_learned = stages.halo_learned.then_some(true);
-        c.constant_background = stages.constant_background.then_some(true);
         if let Some(crop) = options.crop {
             c.mz_min = crop.mz_min;
             c.mz_max = crop.mz_max;

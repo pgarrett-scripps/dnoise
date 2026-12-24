@@ -72,16 +72,7 @@ Grouped as in `dnoise --help`. `dnoise -h` lists the everyday options only.
 | `--halo-peak-fraction` | 0.10 | Drop a peak below this fraction of its off-column box-max. |
 | `--halo-mz-idx-half-width` | 80 | Reference-box half-width along TOF index. |
 | `--halo-scan-half-width` | 2 | Reference-box half-width along ion-mobility scan. |
-
-### Optional filters (experimental)
-
-Off by default and not recommended by default. How they work and what was measured:
-[Learned halo and constant background](#learned-halo-and-constant-background).
-
-| Option | Default | Meaning |
-|---|---|---|
-| `--halo-learned` | off | Experimental: learn the MS1 halo from the run instead of using the box above. |
-| `--constant-background` | off | Experimental: drop MS1 points whose position is also occupied minutes before and after. |
+| `--halo-learned` | off | Experimental: learn the MS1 halo from the run instead of using the box above (see [Learned halo](#learned-halo-experimental)). |
 
 ### MS1 gates
 
@@ -269,55 +260,27 @@ left/right neighbors do. It works in integer `(scan, TOF index)` space (no
 calibration) and keeps/drops native points (no smoothing). Disable with
 `--no-halo`.
 
-## Learned halo and constant background
+## Learned halo (experimental)
 
-Two MS1 filters, off by default. Their config keys are `halo_learned` and
-`constant_background`, each `true` or `false`. The rules are fixed. The filters that
-ran are listed under `active_gates` in `dnoise.provenance.json`, and a filter that is
-off leaves no trace there.
+`--halo-learned` (config key `halo_learned = true`) takes the place of the box on MS1
+frames. It is off by default and not recommended: in Sage label-free quantification of
+DDA runs it stayed within 0.13 percentage points of the box. It was not tested on DIA.
 
-They did not beat the plain streak filter, and neither is recommended by default. In
-Sage label-free quantification of DDA runs the learned halo stayed within 0.13
-percentage points of the box. The constant-background filter, added to `--auto` on 6
-low-input runs, removed 0 to 11% of the points and lowered the number of quantified
-precursors by 0 to 0.7%. Neither was tested on DIA.
-
-**Learned halo** (`--halo-learned`) takes the place of the box on MS1 frames. From 40
-pairs of MS1 frames 30 s apart it compares the surroundings of an ion (intensity of
-at least 1000) with the same place once the ion is gone. That gives the brightest
+From 40 pairs of MS1 frames 30 s apart it compares the surroundings of an ion (intensity
+of at least 1000) with the same place once the ion is gone. That gives the brightest
 halo at each offset, up to 4 scans and 300 TOF indices, for three classes of ion
 intensity. A point no brighter than that is dropped, unless it sits at an isotope
 position of the ion. With fewer than 2000 such ions in the run the box runs instead,
-with a warning. MS/MS frames always use the box. It needs the halo filter, so it is
-an error together with `--no-halo`.
+with a warning. MS/MS frames always use the box.
 
-**Constant background** (`--constant-background`) runs last. It drops a surviving
-point when a surviving point lies within 3 scans and 2 TOF indices of it in **all
-four** reference frames:
-
-- The references are the MS1 frames nearest to 2 and 4 min before and after.
-- Near the start or end of the run, times outside it are replaced by the next ones on
-  the other side: 2, 4, 6 and 8 min after the first frame, for example.
-- That needs 16 min of MS1. A shorter run uses an eighth of its length as the step
-  instead of 2 min, so 12 min of MS1 looks 90 s and 180 s away. What counts is
-  the time covered by the recorded MS1, which is longer than the gradient.
-- Under 8 min of MS1 the step would fall below 60 s, where much of what matches is
-  slow-eluting signal. The filter does not run then, and says so in a warning.
-- A frame without all four references (a gap in the acquisition) keeps all its
-  points, with a warning that counts such frames.
-
-The shorter the step, the more likely a long-eluting peptide is taken for background.
-References come from a shared set of at most 256 MS1 frames, spaced a quarter step or
-wider, which are filtered once and held in memory as positions (8 bytes per point).
-
-**Run time.** Measured as CPU time on one run each of low-input DDA, DDA and DIA,
-neither added more than 11%.
-
-**Combinations.** The two can be combined, and work with the MS1 gates and the crop.
-References of the constant-background filter outside a retention-time crop still count.
-`--crop-only` switches both off. The learned halo is refused with
-`--ms1-neighbor-radius`, which decides on summed frames. `--auto` estimates the streak
-filter only, so the length and gap it picks are the same with and without them.
+- **Record.** When it ran, `active_gates` in `dnoise.provenance.json` lists it. When it
+  is off it leaves no trace there.
+- **Run time.** Measured as CPU time on one run each of low-input DDA, DDA and DIA, it
+  added no more than 11%.
+- **Combinations.** It works with the MS1 gates and the crop. `--crop-only` switches it
+  off. It needs the halo filter, so it is an error together with `--no-halo`, and also
+  with `--ms1-neighbor-radius`, which decides on summed frames. `--auto` estimates the
+  streak filter only, so it picks the same length and gap with and without it.
 
 ## Experimental neighbor support
 

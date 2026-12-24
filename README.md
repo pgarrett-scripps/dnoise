@@ -181,25 +181,13 @@ they get no warning. Both limits were chosen on the same 30 runs. 6 of them are 
 and none of the 13 dense ones was. Neither limit has been tested on other runs. Turn the
 check off with `--no-signal-check` or `signal_check = false`.
 
-## Optional filters (experimental)
+## Learned halo (experimental)
 
-Two further MS1 filters, both **off by default**. Neither beat the plain
-streak filter in our tests, so use them to explore, not as an upgrade:
-
-```bash
-dnoise input.d output.d --halo-learned --constant-background
-```
-
-| Flag | What it does | Measured (Sage label-free quantification, DDA runs) |
-|---|---|---|
-| `--halo-learned` | Learns from the run how bright the halo around an ion is, instead of using the fixed `--halo-*` box. | Within 0.13 percentage points of the box. |
-| `--constant-background` | Drops points whose position is also occupied minutes before and after. | With `--auto` on 6 low-input runs: 0 to 11% fewer points, but 0 to 0.7% fewer quantified precursors. Not recommended by default. |
-
-Neither was tested on DIA. They can be combined with each other, the MS1 gates and the
-crop. `--halo-learned` cannot be combined with `--ms1-neighbor-radius`. `--auto` works
-with both, but its estimate covers the streak filter only: it picks the same length and
-gap with and without them. Rules and limits:
-[docs/reference.md](docs/reference.md#learned-halo-and-constant-background).
+`--halo-learned` learns from the run how bright the halo around an ion is, instead of
+using the fixed `--halo-*` box. It is **off by default**. In Sage label-free
+quantification of DDA runs it stayed within 0.13 percentage points of the box, so use it
+to explore, not as an upgrade. It was not tested on DIA. Rules and limits:
+[docs/reference.md](docs/reference.md#learned-halo-experimental).
 
 ## Compatibility
 
