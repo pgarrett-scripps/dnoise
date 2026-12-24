@@ -715,12 +715,20 @@ pub fn check_signal(
         }
         Ok(check) => check,
     };
-    if let Some(c) = &check {
-        tracing::info!(
+    use crate::auto::SignalCheck::{Estimated, Skipped};
+    match &check {
+        Some(Estimated {
+            default_estimate, ..
+        }) => tracing::info!(
             seconds = format!("{:.1}", start.elapsed().as_secs_f64()),
-            "signal check: the default settings keep about {:.0}% of the repeated MS1 signal",
-            c.default_estimate
-        );
+            "signal check: the default settings keep about {default_estimate:.0}% of the \
+             repeated MS1 signal"
+        ),
+        Some(Skipped {
+            skipped,
+            median_ms1_points,
+        }) => tracing::info!(median_ms1_points, "signal check: skipped, {skipped}"),
+        None => {}
     }
     Ok(check)
 }

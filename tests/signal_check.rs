@@ -150,3 +150,29 @@ fn a_stop_request_ends_the_check() {
         Err(dnoise::DnoiseError::Cancelled)
     ));
 }
+
+/// A dense run is skipped before any frame is read, and says so without a warning.
+#[test]
+fn a_dense_run_is_skipped() {
+    use dnoise::auto::{DENSE_MS1_POINTS, SignalCheck};
+    let root = tempfile::tempdir().unwrap();
+    let input = repeated(root.path(), "in.d", 3);
+    let check = |points: u64| {
+        rusqlite::Connection::open(input.join("analysis.tdf"))
+            .unwrap()
+            .execute("UPDATE Frames SET NumPeaks=?1", [points as i64])
+            .unwrap();
+        SignalCheck::run(&input, &Default::default(), None, None)
+    };
+    // At the limit it goes on to read the frames, which do not hold that many points.
+    assert!(matches!(
+        check(DENSE_MS1_POINTS),
+        Err(dnoise::DnoiseError::FrameRead { .. })
+    ));
+    let dense = check(DENSE_MS1_POINTS + 1).unwrap().unwrap();
+    assert!(dense.warning().is_none() && dense.auto_choice().is_none());
+    assert_eq!(
+        serde_json::to_value(dense).unwrap(),
+        json!({"skipped": "dense file", "median_ms1_points": DENSE_MS1_POINTS + 1})
+    );
+}

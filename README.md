@@ -174,9 +174,11 @@ same estimate for the default settings first and warns when they would keep less
 the default settings would keep only about 50% of this file's repeated MS1 signal. This often happens with low-input samples. Try --auto (it would pick length 2, gap 4).
 ```
 
-It only warns. The output is the same with and without it. The limit was chosen on 30
-runs, of which it flags 6, and has not been checked on others. Turn it off with
-`--no-signal-check` or `signal_check = false`.
+It only warns. The output is the same with and without it. Dense files (a median above
+270,000 raw points per MS1 frame) are not checked, because the estimate is slow there, so
+they get no warning. Both limits were chosen on the same 30 runs. 6 of them are flagged,
+and none of the 13 dense ones was. Neither limit has been tested on
+other runs. Turn the check off with `--no-signal-check` or `signal_check = false`.
 
 ## Compatibility
 

@@ -172,7 +172,7 @@ fn process_one(
     let low_signal = signal_check.and_then(|c| c.warning());
     if let Some(text) = &low_signal {
         let _ = tx.send(WorkerMsg::Log(format!("Warning: {text}")));
-        if let Some(c) = signal_check.and_then(|c| c.auto_choice) {
+        if let Some(c) = signal_check.and_then(|c| c.auto_choice()) {
             let _ = tx.send(WorkerMsg::Log(format!(
                 "The app has no auto mode: set min feature length to {} and max internal gap \
                  to {} instead.",

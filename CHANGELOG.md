@@ -16,11 +16,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   settings. Identifications on DIA after auto mode are untested.
 - Low-signal warning: when neither a length, a gap nor `--auto` is set, dnoise
   estimates how much of the repeated MS1 signal the default settings keep and warns
-  below 76%. This happens with low-input samples. The estimate and the warning are
+  below 76%. This happens with low-input samples. Dense files (a median above 270,000
+  raw points per MS1 frame) are not checked. The estimate and the warning are
   recorded in the provenance, `--report` and batch results, and shown in the GUI log.
   Output is unchanged. Off with `--no-signal-check` or `signal_check = false`.
-  Library: `config::check_signal`, `auto::SignalCheck` and
-  `auto::LOW_SIGNAL_ESTIMATE`.
+  Library: `config::check_signal`, `auto::SignalCheck`,
+  `auto::LOW_SIGNAL_ESTIMATE` and `auto::DENSE_MS1_POINTS`.
 - `dnoise-core`: new module `auto` (estimator, grid, choice rule) and
   `CropParams::contains_rt`.
 - `dnoise`: new module `auto` and `config::apply_auto`.
