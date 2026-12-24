@@ -1,0 +1,5 @@
+scp_hela_156pg	/home/patrick-garrett/Data/dnoise/data/platforms/raw/HeLa_Con7_156pg_R2_I50_L25_Slot1-46_1_3164.d
+scp_tcell_5	/home/patrick-garrett/Data/dnoise/data/platforms/raw/TCell_5C_22B_I50_L25_Slot1-37_1_2722.d
+ht_k562_100ng	/home/patrick-garrett/Data/PlasmaExclusionMs/raw_k562/HT_20230117_K562_100ng_35min_APIo_Baseline_01_Slot2-1_1_1066.d
+dda5_A1	/home/patrick-garrett/Data/dnoise/data/dda_5min/raw/LFQ_Ultra2_PASEF_5min_50ng_Condition_A_REP1.d
+dia5_A1	/home/patrick-garrett/Data/dnoise/data/dia_5min/raw/LFQ_Ultra2_diaPASEF_5min_50ng_Condition_A_REP1.d
