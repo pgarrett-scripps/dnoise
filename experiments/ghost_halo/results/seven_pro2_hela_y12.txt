@@ -1,0 +1,56 @@
+== pro2_hela_y12: 223 parents, 7 ghosts, learned in 0.3 s, usable false
+  m/z from   0:   +7..  +8 ratio 0.500 extra per parent 2.09
+  m/z from   0:   +9..  +9 ratio 0.074 extra per parent 0.22
+  m/z from 500:  -10..  -7 ratio 0.210 extra per parent 1.18
+  m/z from 500:   +7..  +8 ratio 0.088 extra per parent 0.97
+  m/z from 500: +188..+189 ratio 0.037 extra per parent 0.35
+  m/z from 650:   +7..  +8 ratio 0.105 extra per parent 1.00
+  m/z from 650:   +9..  +9 ratio 0.062 extra per parent 0.07
+ROW	pro2_hela_y12	default		7	0.1053	0.1053	0.043	0.043
+LEFT	pro2_hela_y12	default	8	<650	3.136	0.000	0.000	2
+LEFT	pro2_hela_y12	default	8	>=650	0.609	0.043	0.043	1
+LEFT	pro2_hela_y12	default	-8	<650	0.712	0.000	0.000	1
+LEFT	pro2_hela_y12	default	-8	>=650	0.348	0.000	0.000	0
+LEFT	pro2_hela_y12	default	-12	<650	0.085	0.000	0.000	0
+LEFT	pro2_hela_y12	default	-12	>=650	0.609	0.000	0.000	0
+LEFT	pro2_hela_y12	default	-37	<650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	default	-37	>=650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	default	-77	<650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	default	-77	>=650	0.304	0.000	0.000	0
+LEFT	pro2_hela_y12	default	-24	<650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	default	-24	>=650	0.043	0.000	0.000	0
+LEFT	pro2_hela_y12	default	81	<650	0.712	0.000	0.000	0
+LEFT	pro2_hela_y12	default	81	>=650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	default	261	<650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	default	261	>=650	0.000	0.000	0.000	0
+  [default L5 G2] removed of survivors: box 3.89%, ghost 3.89%
+    a prec intensity lost: box 0.1053%, ghost 0.1053% | shifted control: box 0.7511%, ghost 0.7511%
+    b ions 59/23 distances [8, -8, -12, -37, -77, -24, 81, 261]
+      raw      at_ghosts per ion 10.63 | all extras within 80 830, 80 to 300 1408
+      no halo  at_ghosts per ion 6.56 | all extras within 80 385, 80 to 300 241
+      box      at_ghosts per ion 0.04 | all extras within 80 -70, 80 to 300 -86
+      ghost    at_ghosts per ion 0.04 | all extras within 80 -70, 80 to 300 -86
+ROW	pro2_hela_y12	auto		7	0.1237	0.1237	0.043	0.043
+LEFT	pro2_hela_y12	auto	8	<650	3.254	0.000	0.000	2
+LEFT	pro2_hela_y12	auto	8	>=650	2.000	0.043	0.043	1
+LEFT	pro2_hela_y12	auto	-8	<650	1.136	0.000	0.000	1
+LEFT	pro2_hela_y12	auto	-8	>=650	0.435	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	-12	<650	0.373	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	-12	>=650	0.783	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	-37	<650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	-37	>=650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	-77	<650	0.017	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	-77	>=650	0.652	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	-24	<650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	-24	>=650	0.043	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	81	<650	0.712	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	81	>=650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	261	<650	0.000	0.000	0.000	0
+LEFT	pro2_hela_y12	auto	261	>=650	0.000	0.000	0.000	0
+  [auto L5 G4] removed of survivors: box 4.07%, ghost 4.07%
+    a prec intensity lost: box 0.1237%, ghost 0.1237% | shifted control: box 1.2230%, ghost 1.2230%
+    b ions 59/23 distances [8, -8, -12, -37, -77, -24, 81, 261]
+      raw      at_ghosts per ion 10.63 | all extras within 80 830, 80 to 300 1408
+      no halo  at_ghosts per ion 9.40 | all extras within 80 525, 80 to 300 412
+      box      at_ghosts per ion 0.04 | all extras within 80 -85, 80 to 300 -74
+      ghost    at_ghosts per ion 0.04 | all extras within 80 -85, 80 to 300 -74

@@ -1,0 +1,163 @@
+== A1: 12642 parents, 114 ghosts, learned in 0.8 s, usable true
+  m/z from   0:  +12.. +13 ratio 0.177 extra per parent 1.11
+  m/z from   0:  +11.. +11 ratio 0.105 extra per parent 0.12
+  m/z from   0:  +14.. +14 ratio 0.125 extra per parent 0.07
+  m/z from   0:  +45.. +48 ratio 0.037 extra per parent 0.52
+  m/z from   0: +130..+133 ratio 0.088 extra per parent 0.33
+  m/z from   0:  +73.. +78 ratio 0.210 extra per parent 0.25
+  m/z from   0:  +44.. +44 ratio 0.105 extra per parent 0.02
+  m/z from   0:  -31.. -25 ratio 0.297 extra per parent 0.22
+  m/z from   0: -274..-270 ratio 0.420 extra per parent 0.16
+  m/z from   0:  +88.. +91 ratio 0.125 extra per parent 0.13
+  m/z from   0:  +55.. +58 ratio 0.210 extra per parent 0.11
+  m/z from   0: -147..-143 ratio 0.250 extra per parent 0.12
+  m/z from   0: -112..-106 ratio 0.297 extra per parent 0.17
+  m/z from   0: +134..+134 ratio 0.031 extra per parent 0.02
+  m/z from   0:  -35.. -32 ratio 0.250 extra per parent 0.08
+  m/z from   0: +127..+129 ratio 0.125 extra per parent 0.05
+  m/z from   0:  +33.. +35 ratio 0.420 extra per parent 0.07
+  m/z from   0: +200..+206 ratio 0.149 extra per parent 0.10
+  m/z from   0: +167..+171 ratio 0.074 extra per parent 0.09
+  m/z from   0: -116..-113 ratio 0.297 extra per parent 0.07
+  m/z from   0:  +92.. +95 ratio 0.062 extra per parent 0.05
+  m/z from   0: -159..-156 ratio 0.210 extra per parent 0.07
+  m/z from   0: -185..-182 ratio 0.354 extra per parent 0.06
+  m/z from   0: +281..+287 ratio 0.297 extra per parent 0.07
+  m/z from   0: -120..-117 ratio 0.088 extra per parent 0.03
+  m/z from   0: +118..+120 ratio 0.125 extra per parent 0.04
+  m/z from 500:  +12.. +13 ratio 0.177 extra per parent 0.69
+  m/z from 500:  +45.. +48 ratio 0.088 extra per parent 0.70
+  m/z from 500:  +11.. +11 ratio 0.125 extra per parent 0.08
+  m/z from 500: +130..+133 ratio 0.037 extra per parent 0.43
+  m/z from 500:  +14.. +14 ratio 0.420 extra per parent 0.02
+  m/z from 500:  +75.. +78 ratio 0.125 extra per parent 0.24
+  m/z from 500:  +49.. +49 ratio 0.074 extra per parent 0.04
+  m/z from 500: +281..+287 ratio 0.149 extra per parent 0.29
+  m/z from 500:  +89.. +94 ratio 0.074 extra per parent 0.22
+  m/z from 500: +134..+134 ratio 0.053 extra per parent 0.03
+  m/z from 500: -131..-125 ratio 0.177 extra per parent 0.23
+  m/z from 500:  +44.. +44 ratio 0.297 extra per parent 0.02
+  m/z from 500:  +55.. +59 ratio 0.354 extra per parent 0.13
+  m/z from 500: -135..-132 ratio 0.210 extra per parent 0.11
+  m/z from 500:  +74.. +74 ratio 0.149 extra per parent 0.02
+  m/z from 500: -162..-157 ratio 0.149 extra per parent 0.12
+  m/z from 500: +247..+253 ratio 0.026 extra per parent 0.14
+  m/z from 500: +162..+166 ratio 0.210 extra per parent 0.09
+  m/z from 500: +129..+129 ratio 0.354 extra per parent 0.01
+  m/z from 500: -124..-122 ratio 0.125 extra per parent 0.05
+  m/z from 500:  -36.. -30 ratio 0.500 extra per parent 0.12
+  m/z from 500:  +79.. +79 ratio 0.297 extra per parent 0.02
+  m/z from 500:  +50.. +51 ratio 0.125 extra per parent 0.02
+  m/z from 500:  -94.. -90 ratio 0.354 extra per parent 0.07
+  m/z from 500: +277..+278 ratio 0.009 extra per parent 0.06
+  m/z from 500:  +95.. +97 ratio 0.297 extra per parent 0.04
+  m/z from 500:  -79.. -74 ratio 0.250 extra per parent 0.09
+  m/z from 500: +288..+289 ratio 0.420 extra per parent 0.02
+  m/z from 500: +149..+153 ratio 0.105 extra per parent 0.07
+  m/z from 500: +178..+182 ratio 0.420 extra per parent 0.05
+  m/z from 500: -290..-285 ratio 0.210 extra per parent 0.06
+  m/z from 500: -102.. -98 ratio 0.500 extra per parent 0.06
+  m/z from 500: +135..+135 ratio 0.125 extra per parent 0.01
+  m/z from 500: +118..+121 ratio 0.354 extra per parent 0.04
+  m/z from 500:  -59.. -53 ratio 0.062 extra per parent 0.08
+  m/z from 650:  +46.. +49 ratio 0.037 extra per parent 0.69
+  m/z from 650: +131..+134 ratio 0.026 extra per parent 0.32
+  m/z from 650:  +45.. +45 ratio 0.062 extra per parent 0.04
+  m/z from 650: +276..+281 ratio 0.031 extra per parent 0.25
+  m/z from 650: +282..+285 ratio 0.044 extra per parent 0.16
+  m/z from 650: +247..+252 ratio 0.037 extra per parent 0.21
+  m/z from 650:  +50.. +50 ratio 0.037 extra per parent 0.03
+  m/z from 650: +130..+130 ratio 0.022 extra per parent 0.03
+  m/z from 650:  +86.. +91 ratio 0.074 extra per parent 0.17
+  m/z from 650: -107..-101 ratio 0.105 extra per parent 0.14
+  m/z from 650: +135..+135 ratio 0.044 extra per parent 0.01
+  m/z from 650:  -86.. -80 ratio 0.125 extra per parent 0.09
+  m/z from 650: -111..-108 ratio 0.177 extra per parent 0.06
+  m/z from 650: -280..-274 ratio 0.149 extra per parent 0.09
+  m/z from 650: +160..+164 ratio 0.354 extra per parent 0.07
+  m/z from 650:  +44.. +44 ratio 0.177 extra per parent 0.01
+  m/z from 650: +244..+246 ratio 0.354 extra per parent 0.03
+  m/z from 650: +286..+289 ratio 0.177 extra per parent 0.04
+  m/z from 650: +225..+231 ratio 0.044 extra per parent 0.09
+  m/z from 650:  +75.. +80 ratio 0.037 extra per parent 0.06
+  m/z from 650: +253..+255 ratio 0.026 extra per parent 0.03
+  m/z from 650:  +51.. +51 ratio 0.149 extra per parent 0.01
+  m/z from 650: +129..+129 ratio 0.019 extra per parent 0.01
+  m/z from 650:  -57.. -51 ratio 0.177 extra per parent 0.07
+  m/z from 650: +275..+275 ratio 0.074 extra per parent 0.01
+  m/z from 850:  +46.. +49 ratio 0.062 extra per parent 0.31
+  m/z from 850: +246..+251 ratio 0.037 extra per parent 0.22
+  m/z from 850: +130..+134 ratio 0.210 extra per parent 0.15
+  m/z from 850: +280..+286 ratio 0.062 extra per parent 0.21
+  m/z from 850:  +88.. +94 ratio 0.053 extra per parent 0.16
+  m/z from 850:  +75.. +79 ratio 0.210 extra per parent 0.12
+  m/z from 850:  +50.. +50 ratio 0.177 extra per parent 0.02
+  m/z from 850:  -32.. -27 ratio 0.500 extra per parent 0.14
+  m/z from 850:  -26.. -25 ratio 0.500 extra per parent 0.04
+  m/z from 850: +276..+279 ratio 0.088 extra per parent 0.08
+  m/z from 850:  +45.. +45 ratio 0.210 extra per parent 0.01
+  m/z from 850:  -41.. -37 ratio 0.088 extra per parent 0.07
+  m/z from 850:  +86.. +87 ratio 0.053 extra per parent 0.03
+  m/z from 850: -126..-120 ratio 0.088 extra per parent 0.10
+  m/z from 850: +215..+221 ratio 0.088 extra per parent 0.08
+  m/z from 850: +287..+288 ratio 0.177 extra per parent 0.02
+  m/z from 850: -119..-116 ratio 0.062 extra per parent 0.05
+  m/z from 850: -115..-112 ratio 0.105 extra per parent 0.05
+  m/z from 850: +129..+129 ratio 0.125 extra per parent 0.01
+  m/z from 850: -296..-292 ratio 0.105 extra per parent 0.06
+  m/z from 850: +252..+252 ratio 0.125 extra per parent 0.01
+  m/z from 850: +244..+245 ratio 0.044 extra per parent 0.02
+  m/z from 850:  -96.. -91 ratio 0.500 extra per parent 0.06
+  m/z from 850:  -72.. -68 ratio 0.125 extra per parent 0.06
+  m/z from 850:  -76.. -73 ratio 0.105 extra per parent 0.04
+  m/z from 850:  +74.. +74 ratio 0.053 extra per parent 0.01
+  m/z from 850: -290..-286 ratio 0.420 extra per parent 0.05
+  m/z from 850: +135..+138 ratio 0.354 extra per parent 0.03
+ROW	A1	default		114	0.0457	0.0106	1.671	1.481
+LEFT	A1	default	47	<650	1.970	0.000	0.103	2
+LEFT	A1	default	47	>=650	1.519	0.000	0.230	2
+LEFT	A1	default	132	<650	1.279	0.964	0.103	2
+LEFT	A1	default	132	>=650	0.340	0.005	0.081	2
+LEFT	A1	default	12	<650	3.081	0.000	0.348	2
+LEFT	A1	default	12	>=650	0.000	0.000	0.000	0
+LEFT	A1	default	283	<650	0.377	0.041	0.015	2
+LEFT	A1	default	283	>=650	0.352	0.226	0.079	2
+LEFT	A1	default	249	<650	0.203	0.000	0.006	1
+LEFT	A1	default	249	>=650	0.251	0.007	0.058	2
+LEFT	A1	default	76	<650	0.712	0.000	0.090	2
+LEFT	A1	default	76	>=650	0.110	0.000	0.016	2
+LEFT	A1	default	90	<650	0.250	0.102	0.033	2
+LEFT	A1	default	90	>=650	0.351	0.215	0.085	2
+LEFT	A1	default	278	<650	0.200	0.059	0.126	1
+LEFT	A1	default	278	>=650	0.278	0.052	0.106	2
+  [default L5 G2] removed of survivors: box 1.71%, ghost 0.75%
+    a id intensity lost: box 0.0457%, ghost 0.0106% | shifted control: box 2.3279%, ghost 2.1056%
+    b ions 976/1315 distances [47, 132, 12, 283, 249, 76, 90, 278]
+      raw      at_ghosts per ion 11.83 | all extras within 80 8140, 80 to 300 17588
+      no halo  at_ghosts per ion 11.27 | all extras within 80 9335, 80 to 300 17252
+      box      at_ghosts per ion 1.67 | all extras within 80 -4252, 80 to 300 -846
+      ghost    at_ghosts per ion 1.48 | all extras within 80 -805, 80 to 300 1123
+ROW	A1	auto		114	0.0523	0.0110	1.740	1.522
+LEFT	A1	auto	47	<650	2.020	0.000	0.115	2
+LEFT	A1	auto	47	>=650	1.569	0.000	0.246	2
+LEFT	A1	auto	132	<650	1.335	1.003	0.113	2
+LEFT	A1	auto	132	>=650	0.380	0.004	0.090	2
+LEFT	A1	auto	12	<650	3.049	0.000	0.286	2
+LEFT	A1	auto	12	>=650	0.000	0.000	0.000	0
+LEFT	A1	auto	283	<650	0.411	0.034	0.014	2
+LEFT	A1	auto	283	>=650	0.410	0.242	0.100	2
+LEFT	A1	auto	249	<650	0.204	0.000	0.000	1
+LEFT	A1	auto	249	>=650	0.277	0.005	0.063	2
+LEFT	A1	auto	76	<650	0.739	0.000	0.090	2
+LEFT	A1	auto	76	>=650	0.138	0.000	0.031	2
+LEFT	A1	auto	90	<650	0.272	0.113	0.036	2
+LEFT	A1	auto	90	>=650	0.380	0.220	0.100	2
+LEFT	A1	auto	278	<650	0.197	0.052	0.120	1
+LEFT	A1	auto	278	>=650	0.315	0.068	0.118	2
+  [auto L3 G4] removed of survivors: box 1.46%, ghost 0.40%
+    a id intensity lost: box 0.0523%, ghost 0.0110% | shifted control: box 2.4300%, ghost 1.7571%
+    b ions 977/1316 distances [47, 132, 12, 283, 249, 76, 90, 278]
+      raw      at_ghosts per ion 11.82 | all extras within 80 8133, 80 to 300 17589
+      no halo  at_ghosts per ion 11.70 | all extras within 80 8470, 80 to 300 17378
+      box      at_ghosts per ion 1.74 | all extras within 80 -7070, 80 to 300 -3957
+      ghost    at_ghosts per ion 1.52 | all extras within 80 -2393, 80 to 300 -349
