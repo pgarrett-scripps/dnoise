@@ -1,0 +1,5 @@
+scp_hela_156pg density 0.0022 s, streak filter 0.0061 s, single thread, 5 frames
+scp_tcell_5 density 0.0177 s, streak filter 0.0486 s, single thread, 5 frames
+ht_k562_100ng density 0.0260 s, streak filter 0.1137 s, single thread, 5 frames
+dda5_A1 density 0.0714 s, streak filter 0.2615 s, single thread, 5 frames
+dia5_A1 density 0.1927 s, streak filter 0.4334 s, single thread, 5 frames

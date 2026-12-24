@@ -32,3 +32,23 @@ interpolation, halves swapped, and class labels shuffled among the points of eac
 
 Window chosen before any score: +-20 scans x +-500 TOF indices. Median counts 39
 (scp_hela_156pg) to 236 (dda5_A1). At 10 x 250 the median on scp_hela_156pg is 6.
+
+## Result: FAIL
+
+Scored once on 2026-12-23 (jobs 8212 and 8233). Largest gain 0.51 percentage points, 3 were
+needed on 3 of 5 files. Fit on the even sampled frames, scored on the odd ones. Full
+numbers, halves swapped included, in `results/gain.csv`.
+
+Gain in percentage points of repeated MS1 signal over the hull of fixed settings:
+
+| file | at the default's points | shuffled labels | at the `--auto` pick's points | settings at the default's points, sparsest to densest class |
+|---|---|---|---|---|
+| scp_hela_156pg | -0.18 | -0.12 | 0.00 | L8g4 L6g4 L8g4 L12g2 |
+| scp_tcell_5 | +0.11 | -0.11 | 0.00 | L8g4 L8g4 L8g4 L10g2 |
+| ht_k562_100ng | +0.17 | 0.00 | +0.07 | L5g4 L5g2 L6g2 L8g2 |
+| dda5_A1 | +0.51 | 0.00 | +0.25 | L5g2 L8g4 L6g4 L8g2 |
+| dia5_A1 | 0.00 | 0.00 | -0.02 | L5g2 L5g2 L5g2 L5g2 |
+
+With the halves swapped the gains at the default's points are -0.72 to +0.16. The shuffled
+control is never above 0, so the comparison is sound. The density count alone takes 23 to
+44% as long as the streak filter (single thread, 5 frames per file, not an exclusive timing).
