@@ -40,10 +40,12 @@ pub use dnoise_core::{
     polygon, smooth, watershed,
 };
 
+pub mod auto;
 pub mod codec;
 #[cfg(feature = "config")]
 pub mod config;
 pub mod error;
+mod learned_halo;
 pub mod mobility;
 pub mod msms;
 mod neighbor;
@@ -70,7 +72,7 @@ pub use params::{
 };
 pub use writer::{
     Calibration, DenoiseStats, Progress, RunContext, RunOptions, SampleSpec, denoise,
-    denoise_in_place, denoise_with_options, denoise_with_progress,
+    denoise_claimed, denoise_in_place, denoise_with_options, denoise_with_progress,
 };
 
 // Low-level building blocks.

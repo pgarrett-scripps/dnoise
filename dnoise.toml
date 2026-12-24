@@ -10,6 +10,16 @@ mz_half_width = 3
 min_feature_length = 5
 # Max empty scans tolerated inside a feature.
 max_internal_gap = 2
+# Auto mode (experimental): choose the two settings above from the data. It
+# refuses to run next to an explicit length or gap, so remove both lines above
+# before setting auto = true here or passing --auto with this file.
+auto = false
+# Percent of the estimated repeated MS1 signal a setting must keep. Only valid
+# with auto on.
+# auto_limit = 90
+# Warn when the default length and gap would lose much of a file's signal. Checked only
+# when neither is set, so not with this file as it is. Never changes the output.
+signal_check = true
 # Per-scan summed-intensity floor for occupancy.
 min_window_intensity = 0
 # Total summed-intensity floor for a kept feature.
@@ -150,6 +160,11 @@ ms1_polygon_im_pad = 0.015
 # polygon and isolation windows on. "linear" is timsrust's straight line between
 # the acquisition-range bounds (dnoise before 0.4.0; --linear-mobility).
 mobility_scale = "calibrated"
+
+# --- Learned halo (experimental, off by default) ---
+# It did not beat the box in our tests. See docs/reference.md.
+# Learn the MS1 halo from the run instead of using the halo_* box above.
+halo_learned = false
 
 # --- Experimental neighbor support (sum for filtering, preserve native output) ---
 # Previous/next compatible observations per side; all radii default to 0 (off).

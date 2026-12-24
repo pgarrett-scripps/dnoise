@@ -184,19 +184,27 @@ impl FrameReader {
 
     /// Decode the frame at 0-based position `i`.
     pub fn get(&self, i: usize) -> Result<Frame, FrameReaderError> {
+        self.get_with_payload(i).map(|(frame, _)| frame)
+    }
+
+    /// [`Self::get`] plus the compressed payload the frame was decoded from
+    /// (the stored record without its 8-byte header).
+    pub(crate) fn get_with_payload(&self, i: usize) -> Result<(Frame, Vec<u8>), FrameReaderError> {
         let id = *self
             .ids
             .get(i)
             .ok_or_else(|| FrameReaderError(format!("frame index {i} out of bounds")))?;
-        let f = self
-            .inner
-            .read_frame(id)
+        let mut buffers = sage_plus_tdf::DecodeBuffers::default();
+        let mut f = sage_plus_tdf::Frame::default();
+        self.inner
+            .read_frame_into_buffers(id, &mut buffers, &mut f)
             .map_err(|e| FrameReaderError(e.to_string()))?;
-        Ok(Frame {
+        let frame = Frame {
             index: id as usize,
             scan_offsets: f.scan_offsets,
             tof_indices: f.tof_indices,
             intensities: f.intensities,
-        })
+        };
+        Ok((frame, buffers.compressed))
     }
 }

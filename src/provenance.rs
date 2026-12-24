@@ -34,6 +34,14 @@ pub struct ActiveGates {
     pub dia_scan_varying: bool,
     /// Independent DIA MS/MS window filtering.
     pub dia_per_window: bool,
+    /// Experimental learned halo in place of the box halo on MS1. Left out of
+    /// the record when it did not run.
+    #[serde(skip_serializing_if = "is_false")]
+    pub halo_learned: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !b
 }
 
 /// Read and validate existing dnoise history. Absence does not prove a file is raw:
@@ -108,6 +116,9 @@ pub fn report(
     if stages.dia_ms1.is_some() && !stats.active_gates.dia_ms1 && !options.crop_only {
         warnings.push("DIA MS1 gate requested but no applicable windows were active");
     }
+    if stages.halo_learned && !stats.active_gates.halo_learned && !options.crop_only {
+        warnings.push("learned halo requested but the run gave too few parent ions; the box halo filter ran instead");
+    }
     let mut value = json!({
         "schema_version": 1, "tool": "dnoise", "software_version": env!("CARGO_PKG_VERSION"),
         "build_revision": env!("DNOISE_BUILD_REVISION"),
@@ -143,6 +154,12 @@ pub fn report(
             .flatten()
     );
     value["dry_run"] = json!(stats.dry_run);
+    if let Some(check) = &options.signal_check {
+        value["signal_check"] = json!(check);
+        if let (Some(text), Some(list)) = (check.warning(), value["warnings"].as_array_mut()) {
+            list.push(json!(text));
+        }
+    }
     value["elapsed_seconds"] = json!(stats.elapsed_seconds);
     value["stats"]["kept_pct"] = json!(if stats.raw_points > 0 {
         100.0 * stats.kept_points as f64 / stats.raw_points as f64

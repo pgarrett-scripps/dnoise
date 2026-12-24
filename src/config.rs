@@ -83,6 +83,10 @@ pub struct Config {
     /// Deprecated in 0.5.0, like `dia_ms1_overlap_reach`.
     #[serde(skip_serializing)]
     pub ms1_polygon_overlap_reach: Option<f64>,
+    // Experimental learned halo, off by default. Left out of the
+    // serialized form when unset, so records of other runs are unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo_learned: Option<bool>,
     /// `"calibrated"` (default) or `"linear"`.
     pub mobility_scale: Option<crate::mobility::MobilityScale>,
     // Region-of-interest crop.
@@ -103,6 +107,16 @@ pub struct Config {
     pub threads: Option<usize>,
     pub frame_batch_size: Option<usize>,
     pub skip_validation: Option<bool>,
+    // Auto mode (opt-in). Consumed by `apply_auto`, which writes the chosen
+    // length and gap into this config; never serialized when unset, so default
+    // records are unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_limit: Option<f64>,
+    /// `false` turns [`check_signal`] off. It has no effect on the output.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal_check: Option<bool>,
 }
 
 impl Config {
@@ -278,6 +292,8 @@ pub struct ResolvedConfig {
     pub dia_ms1: Option<DiaMs1WindowParams>,
     /// Resolved processing parameters.
     pub ms1_polygon: Option<Ms1PolygonParams>,
+    /// Resolved experimental learned halo.
+    pub halo_learned: bool,
     /// Resolved scan ↔ 1/K0 scale.
     pub mobility_scale: crate::mobility::MobilityScale,
     /// Resolved processing option.
@@ -310,6 +326,7 @@ impl ResolvedConfig {
             dda_window: self.dda_window.as_ref(),
             dia_ms1: self.dia_ms1.as_ref(),
             ms1_polygon: self.ms1_polygon.as_ref(),
+            halo_learned: self.halo_learned,
             mobility_scale: self.mobility_scale,
         }
     }
@@ -330,6 +347,18 @@ impl Config {
             return Err(DnoiseError::InvalidInput(
                 "frame_half_width and ms1_neighbor_radius disagree; use only ms1_neighbor_radius"
                     .into(),
+            ));
+        }
+        if self.auto == Some(true) {
+            return Err(DnoiseError::InvalidInput(
+                "auto mode must be applied before resolving (config::apply_auto); \
+                 the CLI and `dnoise batch` do this"
+                    .into(),
+            ));
+        }
+        if self.auto_limit.is_some() {
+            return Err(DnoiseError::InvalidInput(
+                "auto_limit / --auto-limit needs auto / --auto".into(),
             ));
         }
         let msms = self.denoise_msms.unwrap_or(false) || self.all_frames.unwrap_or(false);
@@ -443,6 +472,7 @@ impl Config {
             dda_window,
             dia_ms1,
             ms1_polygon,
+            halo_learned: self.halo_learned.unwrap_or(false),
             mobility_scale: self.mobility_scale.unwrap_or_default(),
             crop: CropParams {
                 mz_min: self.mz_min,
@@ -559,6 +589,8 @@ impl Config {
             c.ms1_polygon_im_pad = Some(p.im_pad);
             c.ms1_polygon_overlap = Some(p.overlap);
         }
+        // Written only when on, so records of other runs are unchanged.
+        c.halo_learned = stages.halo_learned.then_some(true);
         if let Some(crop) = options.crop {
             c.mz_min = crop.mz_min;
             c.mz_max = crop.mz_max;
@@ -568,6 +600,157 @@ impl Config {
             c.rt_max = crop.rt_max;
             c.min_intensity = crop.min_intensity;
             c.max_intensity = crop.max_intensity;
+        }
+        c
+    }
+}
+
+/// Apply auto mode to every config with `auto = true`: one setting for all of
+/// them (one dataset), estimated on their inputs. Writes the chosen
+/// `min_feature_length` and `max_internal_gap` into each config and clears its
+/// auto keys, so the config resolves and records like plain flags. Returns
+/// `None` when no config asks for auto. An explicit length or gap together with
+/// auto is an error, as are different limits or filter settings within the
+/// dataset. With `mz_ppm` the settings are the same when the ppm values are, and
+/// each run is estimated with the TOF width that is for its own calibration. A job whose input or config cannot be read is left out of the
+/// estimate with a warning; it gets the chosen setting and fails on its own when
+/// it runs. Each run is estimated in its config's own thread pool. `cancel`
+/// stops the estimate as [`crate::RunOptions::cancel`] stops a run.
+pub fn apply_auto(
+    jobs: &mut [(&Path, &mut Config)],
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> crate::Result<Option<crate::auto::AutoOutcome>> {
+    let auto: Vec<usize> = (0..jobs.len())
+        .filter(|&i| jobs[i].1.auto == Some(true))
+        .collect();
+    if auto.is_empty() {
+        return Ok(None);
+    }
+    let mut limit = None;
+    for &i in &auto {
+        let c = &jobs[i].1;
+        if c.min_feature_length.is_some() || c.max_internal_gap.is_some() {
+            return Err(DnoiseError::InvalidInput(
+                "auto chooses min_feature_length and max_internal_gap; do not set either with auto"
+                    .into(),
+            ));
+        }
+        let l = c.auto_limit.unwrap_or(crate::auto::DEFAULT_LIMIT);
+        if limit.is_some_and(|x| x != l) {
+            return Err(DnoiseError::InvalidInput(
+                "auto jobs in one batch must share auto_limit (one setting per dataset)".into(),
+            ));
+        }
+        limit = Some(l);
+    }
+    // The filter settings as configured: a ppm tolerance stays in ppm, because
+    // the TOF width it stands for depends on each run's calibration.
+    let mut shared = None;
+    let mut runs: Vec<(&Path, Config, ResolvedConfig)> = Vec::new();
+    let mut unreadable = Vec::new();
+    for &i in &auto {
+        let (input, c) = &jobs[i];
+        let plain = c.without_auto();
+        let r = match plain.resolve(input) {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!(input = %input.display(), "auto: run not estimated: {e}");
+                unreadable.push(input.to_path_buf());
+                continue;
+            }
+        };
+        let f = &r.filter;
+        let settings = (
+            plain.mz_ppm.map(|ppm| (ppm, plain.mz_ppm_ref)),
+            plain.mz_ppm.is_none().then_some(f.mz_half_width),
+            f.min_window_intensity,
+            f.min_feature_intensity,
+            f.num_iterations,
+        );
+        if shared.is_some_and(|s| s != settings) {
+            return Err(DnoiseError::InvalidInput(
+                "auto jobs in one batch must share the other filter settings".into(),
+            ));
+        }
+        shared = Some(settings);
+        runs.push((input, plain, r));
+    }
+    let inputs: Vec<&Path> = runs.iter().map(|r| r.0).collect();
+    let mut outcome = crate::auto::choose_for(&inputs, limit.unwrap(), |i| {
+        let (input, config, r) = &runs[i];
+        config.in_thread_pool(|| crate::auto::estimate_run(input, &r.filter, Some(&r.crop), cancel))
+    })?;
+    outcome.skipped.extend(unreadable);
+    for &i in &auto {
+        let c = &mut jobs[i].1;
+        c.min_feature_length = Some(outcome.choice.min_feature_length);
+        c.max_internal_gap = Some(outcome.choice.max_internal_gap);
+        c.auto = None;
+        c.auto_limit = None;
+    }
+    Ok(Some(outcome))
+}
+
+/// Estimate how much of a run's repeated MS1 signal the default length and gap keep,
+/// for a warning when that is little ([`crate::auto::SignalCheck`]). Pass the result
+/// on in [`crate::RunOptions::signal_check`] to have it recorded.
+///
+/// `Ok(None)` when the check does not apply (`signal_check = false`, an explicit
+/// length or gap, auto mode, a crop-only run) or the run cannot be estimated. The only
+/// error is [`DnoiseError::Cancelled`]: a broken input is for the run itself to report.
+/// `resolved` is `self` resolved for `input`.
+pub fn check_signal(
+    input: &Path,
+    config: &Config,
+    resolved: &ResolvedConfig,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> crate::Result<Option<crate::auto::SignalCheck>> {
+    if config.signal_check == Some(false)
+        || config.min_feature_length.is_some()
+        || config.max_internal_gap.is_some()
+        || config.auto == Some(true)
+        || resolved.crop_only
+    {
+        return Ok(None);
+    }
+    let start = std::time::Instant::now();
+    let check = config.in_thread_pool(|| {
+        crate::auto::SignalCheck::run(input, &resolved.filter, Some(&resolved.crop), cancel)
+    });
+    let check = match check {
+        Err(DnoiseError::Cancelled) => return Err(DnoiseError::Cancelled),
+        Err(e) => {
+            tracing::debug!(input = %input.display(), "signal check: no estimate: {e}");
+            None
+        }
+        Ok(check) => check,
+    };
+    use crate::auto::SignalCheck::{Estimated, Skipped};
+    match &check {
+        Some(Estimated {
+            default_estimate, ..
+        }) => tracing::info!(
+            seconds = format!("{:.1}", start.elapsed().as_secs_f64()),
+            "signal check: the default settings keep about {default_estimate:.0}% of the \
+             repeated MS1 signal"
+        ),
+        Some(Skipped {
+            skipped,
+            median_ms1_points,
+        }) => tracing::info!(median_ms1_points, "signal check: skipped, {skipped}"),
+        None => {}
+    }
+    Ok(check)
+}
+
+impl Config {
+    /// This config with auto mode not applied yet left out, so everything else
+    /// in it can be checked.
+    pub(crate) fn without_auto(&self) -> Config {
+        let mut c = self.clone();
+        if c.auto == Some(true) {
+            c.auto = None;
+            c.auto_limit = None;
         }
         c
     }

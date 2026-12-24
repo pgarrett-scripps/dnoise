@@ -1,7 +1,7 @@
 //! Tunable parameters for the vertical-IM feature filter (Stage 1 of ALGORITHM.md).
 
-/// Knobs for [`crate::filter`]. Defaults match the tuned PXD070049 benchmark
-/// configuration (`benchmark/config/dnoise.toml`).
+/// Knobs for [`crate::filter`]. Defaults match the PXD070049 benchmark
+/// configuration (run with dnoise 0.4.0).
 #[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct FilterParams {
     /// Column half-width in TOF indices: window spans `[c - w, c + w]`.
@@ -37,8 +37,8 @@ impl Default for FilterParams {
 /// weak m/z halo flanking bright ions. Each point is compared to the maximum
 /// intensity of its surrounding box *excluding its own TOF column*, and dropped
 /// if below `peak_fraction` of that reference. Operates in integer
-/// `(scan, TOF index)` space. Defaults match the tuned PXD070049 benchmark
-/// configuration (`benchmark/config/dnoise.toml`).
+/// `(scan, TOF index)` space. The PXD070049 benchmark (dnoise 0.4.0)
+/// used `peak_fraction` 0.15. The default is 0.10 since 0.5.0.
 #[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct HaloParams {
     /// Drop a peak below this fraction of the off-column box-max reference.
@@ -323,6 +323,17 @@ impl CropParams {
     pub fn has_rt(&self) -> bool {
         self.rt_min.is_some() || self.rt_max.is_some()
     }
+
+    /// Whether a frame at `seconds` lies inside the retention-time bounds
+    /// (given in minutes, both inclusive).
+    pub fn contains_rt(&self, seconds: f64) -> bool {
+        self.rt_min.is_none_or(|m| seconds >= m * 60.0)
+            && self.rt_max.is_none_or(|m| seconds <= m * 60.0)
+    }
+}
+
+fn is_false(b: &bool) -> bool {
+    !b
 }
 
 #[cfg(test)]
@@ -552,6 +563,13 @@ pub struct Stages<'a> {
     /// when the run stores no polygon.
     /// `None` disables it.
     pub ms1_polygon: Option<&'a Ms1PolygonParams>,
+    /// **Experimental**, off by default: a halo profile learned from the run in
+    /// place of the MS1 box halo ([`crate::halo_learned`]). Needs `halo`, which
+    /// runs when no usable profile is set
+    /// ([`crate::Denoiser::set_halo_profile`]). Left out of the serialized form when
+    /// off.
+    #[serde(skip_serializing_if = "is_false")]
+    pub halo_learned: bool,
     /// Scan ↔ 1/K0 scale for the two MS1 gates, their 1/K0 pads, and
     /// the mobility crop ([`crate::mobility`]). Defaults to Bruker's
     /// acquisition calibration, the scale the polygon and windows are defined on.

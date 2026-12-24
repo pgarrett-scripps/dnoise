@@ -92,3 +92,36 @@ pub fn prm_fixture(root: &Path, name: &str) -> PathBuf {
             IsolationMz REAL, IsolationWidth REAL, CollisionEnergy REAL);").unwrap();
     path
 }
+
+/// An MS1-only run of `n` frames one second apart, 64 scans each, holding
+/// `points(i)` in frame `i`.
+pub fn ms1_run(
+    root: &Path,
+    name: &str,
+    n: usize,
+    points: impl Fn(usize) -> Vec<(u32, u32, u32)>,
+) -> PathBuf {
+    let path = fixture(root, name, false);
+    let mut db = Connection::open(path.join("analysis.tdf")).unwrap();
+    let tx = db.transaction().unwrap();
+    tx.execute("DELETE FROM Frames", []).unwrap();
+    let mut bin = vec![0u8; 64];
+    for i in 0..n {
+        let points = points(i);
+        tx.execute(
+            "INSERT INTO Frames VALUES (?1,?2,8,0,?3,100,?4,64,?5,100,1,1)",
+            params![
+                i as i64 + 1,
+                i as f64,
+                bin.len() as i64,
+                points.iter().map(|p| p.2 as i64).sum::<i64>(),
+                points.len() as i64
+            ],
+        )
+        .unwrap();
+        bin.extend(dnoise::codec::encode_frame_type2(64, &points));
+    }
+    tx.commit().unwrap();
+    std::fs::write(path.join("analysis.tdf_bin"), bin).unwrap();
+    path
+}

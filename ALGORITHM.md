@@ -19,7 +19,7 @@ new binary.
 
 ## Default pipeline
 
-The CLI defaults used in the benchmark are:
+The CLI defaults are:
 
 1. Filter MS1 frames with the iterative ion-mobility streak filter.
 2. Apply the acquisition-appropriate MS1 gate when its geometry is present:
@@ -52,7 +52,7 @@ summed neighborhood before the gate.
 
 MS/MS filtering, frame averaging, smoothing, centroiding, and cropping are
 optional. The library API uses [`Stages::default`](dnoise-core/src/params.rs), which leaves
-all optional stages off; the CLI deliberately enables the benchmarked halo and
+all optional stages off; the CLI deliberately enables the halo filter and
 acquisition-aware MS1 gates.
 
 ## Ion-mobility streak filter
@@ -77,7 +77,7 @@ Bridged empty scans join runs but do not count toward the minimum feature
 length. Iteration applies the same pass to the previous pass's survivors and
 composes the keep mask back into the original point order.
 
-The benchmarked MS1 defaults are:
+The MS1 defaults, unchanged since the v0.4.0 benchmark, are:
 
 | Parameter | Value |
 |---|---:|
@@ -178,7 +178,9 @@ run.
 - Physical gates/crops require one calibration reference in each dimension
   they convert. Affected operations reject multiple references; raw-coordinate
   filtering and RT/intensity-only crops remain available.
-- The published benchmark covers one instrument and two gradient lengths.
+- The benchmark covers one instrument and two gradient lengths, and was run with
+  v0.4.0. The halo fraction, the MS1 gate pads and reach, and the MS1 stage order
+  changed in 0.5.0 (see the [README](README.md#defaults-and-the-benchmarked-configuration)).
   Other instruments and sample types should be evaluated with `--dry-run` and
   downstream validation before routine use.
 

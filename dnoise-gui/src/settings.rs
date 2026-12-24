@@ -123,6 +123,9 @@ pub struct Settings {
     pub halo_mz_idx_half_width: u32,
     pub halo_scan_half_width: usize,
 
+    // --- Advanced: experimental learned halo ---
+    pub halo_learned: bool,
+
     // --- Advanced: gate override (else the preset decides) ---
     pub follow_preset_gates: bool,
     pub ms1_polygon: bool,
@@ -168,6 +171,8 @@ impl Default for Settings {
             halo_peak_fraction: hp.peak_fraction,
             halo_mz_idx_half_width: hp.mz_idx_half_width,
             halo_scan_half_width: hp.scan_half_width,
+
+            halo_learned: false,
 
             follow_preset_gates: true,
             ms1_polygon: false,
@@ -312,6 +317,9 @@ impl Settings {
             c.halo_mz_idx_half_width = Some(self.halo_mz_idx_half_width);
             c.halo_scan_half_width = Some(self.halo_scan_half_width);
         }
+        // Left out when off, as in the records of a run. The learned halo takes
+        // the place of the box halo, so it goes away with it.
+        c.halo_learned = (self.halo && self.halo_learned).then_some(true);
         // Gates are only pinned when the user overrides the preset.
         if !self.follow_preset_gates {
             c.ms1_polygon = Some(self.ms1_polygon);
@@ -333,9 +341,15 @@ impl Settings {
 
     /// Apply a loaded [`Config`] onto the advanced knobs. Keys present override;
     /// absent keys leave the field unchanged (crop fields, being authoritative, are
-    /// cleared when the key is absent).
-    pub fn apply_config(&mut self, c: &Config) {
+    /// cleared when the key is absent). Returns a message for the user when the
+    /// config asks for something the app does not do.
+    #[must_use]
+    pub fn apply_config(&mut self, c: &Config) -> Option<String> {
         self.loaded_config = c.clone();
+        // Auto mode is command-line only: drop it here, or every run and save
+        // would carry it next to the explicit length and gap below.
+        self.loaded_config.auto = None;
+        self.loaded_config.auto_limit = None;
         if let Some(v) = c.mz_ppm {
             self.use_ppm = true;
             self.mz_ppm = v;
@@ -373,6 +387,9 @@ impl Settings {
         if let Some(v) = c.halo_scan_half_width {
             self.halo_scan_half_width = v;
         }
+        if let Some(v) = c.halo_learned {
+            self.halo_learned = v;
+        }
         if c.ms1_polygon.is_some() || c.dia_ms1_window.is_some() || c.dia_window.is_some() {
             self.follow_preset_gates = false;
             if let Some(v) = c.ms1_polygon {
@@ -394,6 +411,13 @@ impl Settings {
         self.min_intensity = opt_str(c.min_intensity);
         self.max_intensity = opt_str(c.max_intensity);
         self.crop_only = c.crop_only.unwrap_or(false);
+        (c.auto == Some(true)).then(|| {
+            format!(
+                "Warning: this config sets auto = true, which only the command line supports. \
+                 The app uses the settings shown: min feature length {}, max internal gap {}.",
+                self.min_feature_length, self.max_internal_gap
+            )
+        })
     }
 
     /// Compute the output `.d` path for one input, or a user-facing error string.
@@ -512,10 +536,11 @@ mod tests {
         s.follow_preset_gates = false;
         s.ms1_polygon = true;
         s.crop_only = true;
+        s.halo_learned = true;
 
         let c = s.to_config();
         let mut s2 = Settings::default();
-        s2.apply_config(&c);
+        assert_eq!(s2.apply_config(&c), None);
 
         assert_eq!(s2.min_feature_length, 8);
         assert!(s2.use_ppm);
@@ -524,7 +549,25 @@ mod tests {
         assert!(!s2.follow_preset_gates);
         assert!(s2.ms1_polygon);
         assert!(s2.crop_only);
+        assert!(s2.halo_learned);
+        s2.halo = false;
+        assert_eq!(s2.to_config().halo_learned, None);
         assert_eq!(s2.checked_config().unwrap().skip_validation, Some(true));
+    }
+
+    #[test]
+    fn auto_config_is_reported_and_replaced_by_the_shown_settings() {
+        let mut s = Settings::default();
+        let c = Config {
+            auto: Some(true),
+            auto_limit: Some(85.0),
+            ..Config::default()
+        };
+        let note = s.apply_config(&c).unwrap();
+        assert!(note.contains("auto = true"), "{note}");
+        let saved = s.checked_config().unwrap();
+        assert_eq!((saved.auto, saved.auto_limit), (None, None));
+        assert_eq!(saved.min_feature_length, Some(5));
     }
 
     #[test]

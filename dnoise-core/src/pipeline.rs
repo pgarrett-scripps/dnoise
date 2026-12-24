@@ -40,6 +40,7 @@ use crate::error::{Error, Result};
 use crate::filter::filter_iterated;
 use crate::frame::FlatFrame;
 use crate::halo::horizontal_halo_keep_mask;
+use crate::halo_learned::HaloProfile;
 use crate::msms::MsmsKeep;
 use crate::neighbor::{NeighborIndex, NeighborUsage};
 use crate::params::{CropParams, FilterParams, HaloParams, MsmsFilterParams, Stages};
@@ -99,6 +100,17 @@ pub fn validate(params: &FilterParams, stages: &Stages) -> Result<()> {
     if params.max_internal_gap >= u32::MAX as usize || params.num_iterations > u32::MAX as usize {
         return Err(invalid(
             "max_internal_gap and num_iterations must be below 2^32",
+        ));
+    }
+    if stages.halo_learned && stages.halo.is_none() {
+        return Err(invalid(
+            "halo_learned replaces the halo filter, which is off (--no-halo); use one or the other",
+        ));
+    }
+    if stages.halo_learned && stages.frame_half_width > 0 {
+        return Err(invalid(
+            "halo_learned cannot be combined with MS1 neighbor support, \
+             which decides on summed frames",
         ));
     }
     if stages.watershed.is_some() && stages.box_centroid.is_some() {
@@ -163,6 +175,9 @@ pub fn effective_stages<'a>(
         effective.dia_window = None;
         effective.dda_window = None;
         effective.dia_per_window = false;
+    }
+    if crop_only {
+        effective.halo_learned = false;
     }
     // Both out-of-window gates act on MS/MS frames only, and MS/MS frames are
     // filtered only with `denoise_msms` or `filter_all_frames` (a PRM/DIA
@@ -244,6 +259,7 @@ pub struct Denoiser<'a> {
     polygon: Option<PolygonGate>,
     crop: Option<CropGate>,
     neighbors: Option<NeighborIndex>,
+    halo_profile: Option<HaloProfile>,
 }
 
 impl<'a> Denoiser<'a> {
@@ -278,6 +294,7 @@ impl<'a> Denoiser<'a> {
             polygon: None,
             crop: None,
             neighbors: None,
+            halo_profile: None,
         })
     }
 
@@ -362,6 +379,18 @@ impl<'a> Denoiser<'a> {
         self.polygon = gate.filter(|_| self.stages.ms1_polygon.is_some() && !self.crop_only);
     }
 
+    /// The profile of the experimental learned halo. Ignored when
+    /// [`Stages::halo_learned`] is off or the profile is not usable
+    /// ([`HaloProfile::is_usable`]); the box halo runs then.
+    pub fn set_halo_profile(&mut self, profile: Option<HaloProfile>) {
+        self.halo_profile = profile.filter(|p| self.stages.halo_learned && p.is_usable());
+    }
+
+    /// The learned halo profile in use, if any.
+    pub fn halo_profile(&self) -> Option<&HaloProfile> {
+        self.halo_profile.as_ref()
+    }
+
     /// The point-level region-of-interest crop (every frame).
     pub fn set_crop_gate(&mut self, gate: Option<CropGate>) {
         self.crop = gate;
@@ -371,11 +400,7 @@ impl<'a> Denoiser<'a> {
     /// emitted empty and marked `cropped`. `None`, or bounds without RT, keep all.
     pub fn set_rt_crop(&mut self, crop: Option<&CropParams>) {
         self.rt_keep = match crop {
-            Some(cp) if cp.has_rt() => {
-                let lo = cp.rt_min.map(|m| m * 60.0).unwrap_or(f64::NEG_INFINITY);
-                let hi = cp.rt_max.map(|m| m * 60.0).unwrap_or(f64::INFINITY);
-                self.meta.iter().map(|m| m.rt >= lo && m.rt <= hi).collect()
-            }
+            Some(cp) if cp.has_rt() => self.meta.iter().map(|m| cp.contains_rt(m.rt)).collect(),
             _ => vec![true; self.meta.len()],
         };
     }
@@ -459,6 +484,35 @@ impl<'a> Denoiser<'a> {
         }
         let flat = read_frame(i)?;
         self.denoise_frame(i, &flat, read_frame, cancel)
+    }
+
+    /// Whether [`Self::process`] returns every point of frame `i` unchanged
+    /// because no stage acts on it, so a writer can copy the stored record
+    /// instead of encoding the points again.
+    pub fn leaves_unchanged(&self, i: usize) -> bool {
+        let Some(m) = self.meta.get(i) else {
+            return false;
+        };
+        if m.num_peaks == 0 || !self.rt_keep[i] || self.crop.is_some() {
+            return false;
+        }
+        if self.crop_only {
+            return true;
+        }
+        let s = &self.stages;
+        !m.is_ms1()
+            && !s.filter_all_frames
+            && s.denoise_msms.is_none()
+            && self.msms_keep.is_none()
+            && self.dia_msms.is_none()
+            && s.dia_window.is_none()
+            && s.dda_window.is_none()
+            // Smoothing and centroiding reach a fragment frame through these.
+            && self.dia_regions.is_none()
+            && self
+                .neighbors
+                .as_ref()
+                .is_none_or(|n| n.intervals(i).is_empty())
     }
 
     /// Denoise MS1 frame `i` from its decoded points. Errors when frame `i` is
@@ -832,9 +886,7 @@ impl<'a> Denoiser<'a> {
                     .zip(&sub.tof)
                     .any(|(&kept, t)| kept && !(lo..=hi).contains(t));
                 if !escaped {
-                    if let Some(hp) = self.stages.halo {
-                        apply_halo(&sub, hp, &mut sub_keep);
-                    }
+                    self.apply_ms1_halo(&sub, &mut sub_keep);
                     let mut keep = vec![false; frame.len()];
                     for (&k, kept) in idx.iter().zip(sub_keep) {
                         keep[k] = kept;
@@ -845,10 +897,17 @@ impl<'a> Denoiser<'a> {
         }
         let mut keep = filter_iterated(frame, params);
         self.apply_ms1_gates(frame, &mut keep);
-        if let Some(hp) = self.stages.halo {
-            apply_halo(frame, hp, &mut keep);
-        }
+        self.apply_ms1_halo(frame, &mut keep);
         keep
+    }
+
+    /// The MS1 halo stage: the learned profile when one is set, else the box.
+    fn apply_ms1_halo(&self, frame: &FlatFrame, keep: &mut [bool]) {
+        if let Some(profile) = &self.halo_profile {
+            crate::halo_learned::apply(frame, profile, keep);
+        } else if let Some(hp) = self.stages.halo {
+            apply_halo(frame, hp, keep);
+        }
     }
 
     /// AND the MS1 acquisition gates into `keep`: the diaPASEF window gate, then

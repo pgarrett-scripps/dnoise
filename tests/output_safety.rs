@@ -157,3 +157,26 @@ fn copy_failure_discards_staging_without_touching_existing_output() {
             .starts_with(".dnoise-stage-")
     }));
 }
+
+/// Another run can replace this run's input while it is read. The output could
+/// then mix two acquisitions, so it is not installed.
+#[cfg(unix)]
+#[test]
+fn an_input_replaced_during_the_run_is_an_error() {
+    let root = tempfile::tempdir().unwrap();
+    let input = common::fixture(root.path(), "in.d", false);
+    let other = common::fixture(root.path(), "other.d", false);
+    let output = root.path().join("out.d");
+    let options = RunOptions::default();
+    let (params, stages) = (FilterParams::default(), Stages::default());
+    let swapped = std::cell::Cell::new(false);
+    let result = denoise_with_options(&input, &output, &params, &stages, &options, |p| {
+        if p.frames_done == 1 && !swapped.replace(true) {
+            std::fs::rename(&input, root.path().join("moved.d")).unwrap();
+            std::fs::rename(&other, &input).unwrap();
+        }
+    });
+    let error = result.unwrap_err().to_string();
+    assert!(error.contains("was replaced while"), "{error}");
+    assert!(!output.exists());
+}
