@@ -29,3 +29,6 @@ retuning.
 Information only: the `--auto` pick as reference, the gain over the default and over plain
 interpolation, halves swapped, and class labels shuffled among the points of each half
 (seed fixed), whose gain should be about 0 or slightly below.
+
+Window chosen before any score: +-20 scans x +-500 TOF indices. Median counts 39
+(scp_hela_156pg) to 236 (dda5_A1). At 10 x 250 the median on scp_hela_156pg is 6.
