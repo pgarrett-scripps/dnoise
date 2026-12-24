@@ -31,3 +31,22 @@ The lead changed (2) on 2026-12-23, after the denoising and before any search re
 existed. It read "above `control` on at least 4 of 6". The control is a coarse step: one more
 scan of length removes 7.6 to 38% of auto's MS1 points on the seven runs denoised by then,
 background 0.3 to 11.4%, so a control that removes much more was easy to beat.
+
+## Result: FAIL on both parts
+
+Scored once on 2026-12-23, jobs 8100 to 8114. Full numbers in `results.csv` and `verdict.csv`.
+
+| run | MS1 points removed from auto, % | bytes saved, % | LFQ auto / background / control | background vs auto, % | vs line, % |
+|---|---|---|---|---|---|
+| scp_hela_156pg | 10.0 | 5.4 | 4168 / 4146 / 3614 | -0.53 | +5.2 |
+| scp_hela_1ng | 11.4 | 5.4 | 10025 / 9974 / 9652 | -0.51 | +1.6 |
+| scp_hela_10ng | 3.2 | 1.3 | 18349 / 18259 / 18205 | -0.49 | -0.16 |
+| scp_tcell_1 | 5.3 | 1.8 | 7256 / 7205 / 6663 | -0.70 | +1.9 |
+| scp_tcell_40 | 1.8 | 0.6 | 18057 / 17966 / 17644 | -0.50 (0.504) | -0.05 |
+| ultra_hye_5min | 0.3 | 0.2 | 2579 / 2579 / 2469 | 0.00 | no effect |
+
+1. More than 0.5% below auto on 4 of 6 runs. Three of the four miss by under 0.03 points.
+2. Above the line on 3 of the 5 runs with an effect, 4 needed.
+
+Identifications at 1% are the same in every arm, because MS/MS is not touched. Background
+never quantified more than auto on a scored run.
