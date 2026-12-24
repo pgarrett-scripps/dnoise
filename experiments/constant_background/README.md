@@ -24,3 +24,10 @@ searches match the cached originals. They are reported but do not count.
 Rule: PASS if the LFQ count of `auto_bg` is not more than 0.5% below `auto` on any scored
 run AND above `control` on at least 4 of 6. A run where background removes under 1% of
 auto's MS1 points has no effect: it does not count toward the 4.
+
+Added after the denoising and before the first search: the control is a coarse step. One
+more scan of length removes 7.6 to 38% of auto's MS1 points on the seven runs denoised so
+far, background 0.3 to 11.4%. A control that removes much more is easy to beat. The rule is
+unchanged, and `verdict.csv` also gives, as a side comparison that does not decide, the
+count on the straight line between auto and control at the number of points background keeps
+(`lfq_line`).

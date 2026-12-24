@@ -54,6 +54,11 @@ m = t.pivot(index="label", columns="arm", values="ms1")
 o = pd.DataFrame({"scored": v.index.isin(SCORED), "removed_pct": 100 * (1 - m.auto_bg / m.auto),
                   "control_removed_pct": 100 * (1 - m.control / m.auto),
                   "lfq_vs_auto_pct": 100 * (v.auto_bg / v.auto - 1), "lfq_vs_control_pct": 100 * (v.auto_bg / v.control - 1)}, index=v.index)
+# Not part of the rule: the count expected from filtering harder by exactly as many MS1
+# points as background removes, on the straight line between auto and control.
+share = (m.auto - m.auto_bg) / (m.auto - m.control)
+o["lfq_line"] = v.auto + share * (v.control - v.auto)
+o["lfq_vs_line_pct"] = 100 * (v.auto_bg / o.lfq_line - 1)
 o["effect"] = o.removed_pct >= 1
 o["not_worse"] = v.auto_bg >= 0.995 * v.auto
 o["above_control"] = o.effect & (v.auto_bg > v.control)
