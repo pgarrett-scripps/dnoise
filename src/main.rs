@@ -272,6 +272,17 @@ struct Cli {
     #[arg(long, hide = true)]
     ms1_polygon_overlap_reach: Option<f64>,
 
+    /// Experimental, off by default: learn the MS1 halo from this run instead of
+    /// using the fixed --halo-* box. The box runs when the run gives too few
+    /// parent ions.
+    #[arg(long)]
+    halo_learned: bool,
+    /// Experimental, off by default: drop MS1 points whose position (within 3
+    /// scans and 2 TOF indices) is also occupied in all 4 reference frames 2 and 4
+    /// min before and after. Closer references on runs under 16 min, none under 8.
+    #[arg(long)]
+    constant_background: bool,
+
     /// Convert mobility scans to 1/K0 with timsrust's straight line between the
     /// acquisition-range bounds (dnoise before 0.4.0) instead of the run's
     /// TimsCalibration, for the MS1 gates and the mobility crop.
@@ -573,6 +584,12 @@ fn denoise() -> Result<()> {
     }
     if let Some(value) = cli.ms1_polygon_overlap_reach {
         cfg.ms1_polygon_overlap_reach = Some(value);
+    }
+    if cli.halo_learned {
+        cfg.halo_learned = Some(true);
+    }
+    if cli.constant_background {
+        cfg.constant_background = Some(true);
     }
     if cli.linear_mobility {
         cfg.mobility_scale = Some(dnoise::MobilityScale::Linear);

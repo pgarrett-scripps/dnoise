@@ -14,6 +14,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   measured about 40 s away) that each setting keeps, on 40 evenly spaced MS1
   frames. It reads no search result. The chosen values are recorded as plain
   settings. Identifications on DIA after auto mode are untested.
+- Two optional MS1 filters (experimental, off by default): `--halo-learned` and
+  `--constant-background` (config keys `halo_learned` and `constant_background`, and
+  switches in the GUI). Neither beat the plain streak filter in Sage label-free
+  quantification on DDA runs, and neither was tested on DIA. The README gives the
+  results. The constant-background filter does not run on less than 8 min of MS1.
+  Output and records of a run without them are unchanged.
+- `dnoise-core`: new modules `halo_learned` and `background`, and on `Denoiser` the
+  methods `set_halo_profile`, `set_background`, `background_positions`,
+  `halo_profile` and `background`.
 - `dnoise-core`: new module `auto` (estimator, grid, choice rule) and
   `CropParams::contains_rt`.
 - `dnoise`: new module `auto` and `config::apply_auto`.
@@ -27,6 +36,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   gains the fields `auto` and `auto_limit`, so a struct literal needs them or
   `..Default::default()`. They are never serialized when unset, so default output
   and provenance are unchanged.
+- **Breaking in the same way** for the optional filters: `Config`, `Stages`,
+  `config::ResolvedConfig` and `provenance::ActiveGates` gain
+  `halo_learned` and `constant_background`, and `DenoiseStats` gains
+  `halo_learned_parents`, `background_step_seconds` and
+  `background_frames_without_references`. All are left out when their filter is off.
 - MS/MS frames that no stage changes keep their stored record instead of being
   encoded again. They are still decoded, for the statistics and to find damage,
   with and without `--skip-validation`. The same holds for every frame of a

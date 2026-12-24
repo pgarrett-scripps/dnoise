@@ -43,6 +43,7 @@
 
 pub mod auto;
 pub mod average;
+pub mod background;
 pub mod box_centroid;
 pub mod convert;
 pub mod crop;
@@ -52,6 +53,7 @@ pub mod error;
 pub mod filter;
 pub mod frame;
 pub mod halo;
+pub mod halo_learned;
 mod kernel;
 pub mod mobility;
 pub mod msms;

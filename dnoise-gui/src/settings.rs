@@ -123,6 +123,10 @@ pub struct Settings {
     pub halo_mz_idx_half_width: u32,
     pub halo_scan_half_width: usize,
 
+    // --- Advanced: experimental optional MS1 filters ---
+    pub halo_learned: bool,
+    pub constant_background: bool,
+
     // --- Advanced: gate override (else the preset decides) ---
     pub follow_preset_gates: bool,
     pub ms1_polygon: bool,
@@ -168,6 +172,9 @@ impl Default for Settings {
             halo_peak_fraction: hp.peak_fraction,
             halo_mz_idx_half_width: hp.mz_idx_half_width,
             halo_scan_half_width: hp.scan_half_width,
+
+            halo_learned: false,
+            constant_background: false,
 
             follow_preset_gates: true,
             ms1_polygon: false,
@@ -312,6 +319,10 @@ impl Settings {
             c.halo_mz_idx_half_width = Some(self.halo_mz_idx_half_width);
             c.halo_scan_half_width = Some(self.halo_scan_half_width);
         }
+        // Left out when off, as in the records of a run. The learned halo takes
+        // the place of the box halo, so it goes away with it.
+        c.halo_learned = (self.halo && self.halo_learned).then_some(true);
+        c.constant_background = self.constant_background.then_some(true);
         // Gates are only pinned when the user overrides the preset.
         if !self.follow_preset_gates {
             c.ms1_polygon = Some(self.ms1_polygon);
@@ -378,6 +389,12 @@ impl Settings {
         }
         if let Some(v) = c.halo_scan_half_width {
             self.halo_scan_half_width = v;
+        }
+        if let Some(v) = c.halo_learned {
+            self.halo_learned = v;
+        }
+        if let Some(v) = c.constant_background {
+            self.constant_background = v;
         }
         if c.ms1_polygon.is_some() || c.dia_ms1_window.is_some() || c.dia_window.is_some() {
             self.follow_preset_gates = false;
@@ -525,6 +542,7 @@ mod tests {
         s.follow_preset_gates = false;
         s.ms1_polygon = true;
         s.crop_only = true;
+        s.halo_learned = true;
 
         let c = s.to_config();
         let mut s2 = Settings::default();
@@ -537,6 +555,10 @@ mod tests {
         assert!(!s2.follow_preset_gates);
         assert!(s2.ms1_polygon);
         assert!(s2.crop_only);
+        assert!(s2.halo_learned && !s2.constant_background);
+        assert_eq!(c.constant_background, None);
+        s2.halo = false;
+        assert_eq!(s2.to_config().halo_learned, None);
         assert_eq!(s2.checked_config().unwrap().skip_validation, Some(true));
     }
 

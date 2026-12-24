@@ -166,6 +166,26 @@ table or search result is read, so DDA and DIA runs are treated the same.
 
 Config-file keys: `auto = true`, `auto_limit = 90`.
 
+## Optional filters (experimental)
+
+Two further MS1 filters, both **off by default**. Neither beat the plain
+streak filter in our tests, so use them to explore, not as an upgrade:
+
+```bash
+dnoise input.d output.d --halo-learned --constant-background
+```
+
+| Flag | What it does | Measured (Sage label-free quantification, DDA runs) |
+|---|---|---|
+| `--halo-learned` | Learns from the run how bright the halo around an ion is, instead of using the fixed `--halo-*` box. | Within 0.13 percentage points of the box. |
+| `--constant-background` | Drops points whose position is also occupied minutes before and after. | No consistent gain on 6 low-input runs. |
+
+Neither was tested on DIA. They can be combined with each other, the MS1 gates and the
+crop. `--halo-learned` cannot be combined with `--ms1-neighbor-radius`. `--auto` works
+with both, but its estimate covers the streak filter only: it picks the same length and
+gap with and without them. Rules and limits:
+[docs/reference.md](docs/reference.md#optional-filters-experimental).
+
 ## Compatibility
 
 Type-2 synchro-PASEF, midia-PASEF, and Slice-PASEF examples are supported through
