@@ -1,0 +1,9 @@
+label	group	path
+ultra_hye_5min	ultra	/home/patrick-garrett/Data/dnoise/data/platforms/raw/LFQ_Ultra_PASEF_5min_250pg_Condition_A_REP1.d
+ultra_hye_15min	ultra	/home/patrick-garrett/Data/dnoise/data/platforms/raw/LFQ_Ultra_PASEF_15min_250pg_Condition_A_REP1.d
+scp_tcell_1	scp	/home/patrick-garrett/Data/dnoise/data/platforms/raw/TCell_1C_20A_I50_L25_Slot1-48_1_2740.d
+scp_tcell_5	scp	/home/patrick-garrett/Data/dnoise/data/platforms/raw/TCell_5C_22B_I50_L25_Slot1-37_1_2722.d
+scp_tcell_40	scp	/home/patrick-garrett/Data/dnoise/data/platforms/raw/TCell_40C_23H_I50_L25_Slot1-41_1_2726.d
+scp_hela_10ng	scp	/home/patrick-garrett/Data/dnoise/data/platforms/raw/HeLa_Con1_10ng_R2_I50_L25_Slot1-52_1_3171.d
+scp_hela_1ng	scp	/home/patrick-garrett/Data/dnoise/data/platforms/raw/HeLa_Con4_1ng_R2_I50_L25_Slot1-49_1_3167.d
+scp_hela_156pg	scp	/home/patrick-garrett/Data/dnoise/data/platforms/raw/HeLa_Con7_156pg_R2_I50_L25_Slot1-46_1_3164.d
