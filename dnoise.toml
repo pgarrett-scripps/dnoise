@@ -17,6 +17,9 @@ auto = false
 # Percent of the estimated repeated MS1 signal a setting must keep. Only valid
 # with auto on.
 # auto_limit = 90
+# Warn when the default length and gap would lose much of a file's signal. Checked only
+# when neither is set, so not with this file as it is. Never changes the output.
+signal_check = true
 # Per-scan summed-intensity floor for occupancy.
 min_window_intensity = 0
 # Total summed-intensity floor for a kept feature.

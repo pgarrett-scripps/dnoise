@@ -23,6 +23,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `dnoise-core`: new modules `halo_learned` and `background`, and on `Denoiser` the
   methods `set_halo_profile`, `set_background`, `background_positions`,
   `halo_profile` and `background`.
+- Low-signal warning: when neither a length, a gap nor `--auto` is set, dnoise
+  estimates how much of the repeated MS1 signal the default settings keep and warns
+  below 76%. This happens with low-input samples. Dense files (a median above 270,000
+  raw points per MS1 frame) are not checked. The estimate and the warning are
+  recorded in the provenance, `--report` and batch results, and shown in the GUI log.
+  Output is unchanged. Off with `--no-signal-check` or `signal_check = false`.
+  Library: `config::check_signal`, `auto::SignalCheck`,
+  `auto::LOW_SIGNAL_ESTIMATE` and `auto::DENSE_MS1_POINTS`.
 - `dnoise-core`: new module `auto` (estimator, grid, choice rule) and
   `CropParams::contains_rt`.
 - `dnoise`: new module `auto` and `config::apply_auto`.
@@ -32,8 +40,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - New dependency of the `cli` feature: `ctrlc`.
 
 ### Changed
+- **Breaking for library users who build `RunOptions` field by field**: it gains the
+  field `signal_check`.
 - **Breaking for library users who build `config::Config` field by field**: it
-  gains the fields `auto` and `auto_limit`, so a struct literal needs them or
+  gains the fields `auto`, `auto_limit` and `signal_check`, so a struct literal needs them or
   `..Default::default()`. They are never serialized when unset, so default output
   and provenance are unchanged.
 - **Breaking in the same way** for the optional filters: `Config`, `Stages`,

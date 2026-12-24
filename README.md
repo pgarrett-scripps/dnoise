@@ -186,6 +186,20 @@ with both, but its estimate covers the streak filter only: it picks the same len
 gap with and without them. Rules and limits:
 [docs/reference.md](docs/reference.md#optional-filters-experimental).
 
+**Low-signal warning.** With neither a length, a gap nor `--auto` set, dnoise runs the
+same estimate for the default settings first and warns when they would keep less than
+76% of a file's repeated MS1 signal, as happens with low-input samples:
+
+```text
+the default settings would keep only about 50% of this file's repeated MS1 signal. This often happens with low-input samples. Try --auto (it would pick length 2, gap 4).
+```
+
+It only warns. The output is the same with and without it. Dense files (a median above
+270,000 raw points per MS1 frame) are not checked, because the estimate is slow there, so
+they get no warning. Both limits were chosen on the same 30 runs. 6 of them are flagged,
+and none of the 13 dense ones was. Neither limit has been tested on
+other runs. Turn the check off with `--no-signal-check` or `signal_check = false`.
+
 ## Compatibility
 
 Type-2 synchro-PASEF, midia-PASEF, and Slice-PASEF examples are supported through

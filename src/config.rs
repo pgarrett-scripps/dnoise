@@ -116,6 +116,9 @@ pub struct Config {
     pub auto: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_limit: Option<f64>,
+    /// `false` turns [`check_signal`] off. It has no effect on the output.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal_check: Option<bool>,
 }
 
 impl Config {
@@ -693,6 +696,58 @@ pub fn apply_auto(
         c.auto_limit = None;
     }
     Ok(Some(outcome))
+}
+
+/// Estimate how much of a run's repeated MS1 signal the default length and gap keep,
+/// for a warning when that is little ([`crate::auto::SignalCheck`]). Pass the result
+/// on in [`crate::RunOptions::signal_check`] to have it recorded.
+///
+/// `Ok(None)` when the check does not apply (`signal_check = false`, an explicit
+/// length or gap, auto mode, a crop-only run) or the run cannot be estimated. The only
+/// error is [`DnoiseError::Cancelled`]: a broken input is for the run itself to report.
+/// `resolved` is `self` resolved for `input`.
+pub fn check_signal(
+    input: &Path,
+    config: &Config,
+    resolved: &ResolvedConfig,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> crate::Result<Option<crate::auto::SignalCheck>> {
+    if config.signal_check == Some(false)
+        || config.min_feature_length.is_some()
+        || config.max_internal_gap.is_some()
+        || config.auto == Some(true)
+        || resolved.crop_only
+    {
+        return Ok(None);
+    }
+    let start = std::time::Instant::now();
+    let check = config.in_thread_pool(|| {
+        crate::auto::SignalCheck::run(input, &resolved.filter, Some(&resolved.crop), cancel)
+    });
+    let check = match check {
+        Err(DnoiseError::Cancelled) => return Err(DnoiseError::Cancelled),
+        Err(e) => {
+            tracing::debug!(input = %input.display(), "signal check: no estimate: {e}");
+            None
+        }
+        Ok(check) => check,
+    };
+    use crate::auto::SignalCheck::{Estimated, Skipped};
+    match &check {
+        Some(Estimated {
+            default_estimate, ..
+        }) => tracing::info!(
+            seconds = format!("{:.1}", start.elapsed().as_secs_f64()),
+            "signal check: the default settings keep about {default_estimate:.0}% of the \
+             repeated MS1 signal"
+        ),
+        Some(Skipped {
+            skipped,
+            median_ms1_points,
+        }) => tracing::info!(median_ms1_points, "signal check: skipped, {skipped}"),
+        None => {}
+    }
+    Ok(check)
 }
 
 impl Config {

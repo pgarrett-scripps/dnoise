@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use dnoise_core::auto::{Tally, gap_keep_masks, sample_ms1_where, sorted_by_tof, support_keys};
 use rayon::prelude::*;
 
+use crate::filter::filter_iterated;
 use crate::frame::FlatFrame;
 use crate::tsr::FrameReader;
 use crate::{CropParams, DnoiseError, FilterParams, Result};
@@ -59,7 +60,7 @@ pub fn estimate_run(
     crop: Option<&CropParams>,
     cancel: Option<&AtomicBool>,
 ) -> Result<Option<RunEstimate>> {
-    estimate(input, base, crop, None, cancel)
+    estimate(input, base, crop, None, false, cancel)
 }
 
 /// As [`estimate_run`], sampling the given MS1 positions (0-based positions in
@@ -70,7 +71,7 @@ pub fn estimate_run_at(
     base: &FilterParams,
     positions: &[usize],
 ) -> Result<Option<RunEstimate>> {
-    estimate(input, base, None, Some(positions), None)
+    estimate(input, base, None, Some(positions), false, None)
 }
 
 fn estimate(
@@ -78,6 +79,7 @@ fn estimate(
     base: &FilterParams,
     crop: Option<&CropParams>,
     positions: Option<&[usize]>,
+    default_only: bool,
     cancel: Option<&AtomicBool>,
 ) -> Result<Option<RunEstimate>> {
     let meta = crate::tdf::read_frame_meta(&input.join("analysis.tdf"))?;
@@ -134,6 +136,24 @@ fn estimate(
                 || rayon::join(|| support(k - 1, k + 1), || support(k - far, k + far)),
                 || -> Result<(FlatFrame, Vec<Vec<bool>>)> {
                     let f = sorted_by_tof(&read(k)?);
+                    if default_only {
+                        let masks = grid()
+                            .into_iter()
+                            .map(|setting| {
+                                let p = FilterParams {
+                                    min_feature_length: setting.0,
+                                    max_internal_gap: setting.1,
+                                    ..*base
+                                };
+                                if is_default(setting) {
+                                    filter_iterated(&f, &p)
+                                } else {
+                                    vec![false; f.len()]
+                                }
+                            })
+                            .collect();
+                        return Ok((f, masks));
+                    }
                     let (m2, m4) = rayon::join(
                         || gap_keep_masks(&f, base, AUTO_GAPS[0]),
                         || gap_keep_masks(&f, base, AUTO_GAPS[1]),
@@ -152,6 +172,143 @@ fn estimate(
         frames_sampled: s.positions.len(),
         settings,
     }))
+}
+
+/// The default length and gap are called too harsh for a run when they keep less
+/// than this estimated percent of its repeated MS1 signal.
+///
+/// Chosen on 30 runs, the same ones it was then checked on, so its error rate on
+/// other runs is unknown. It flags 6 of them, all low-input, where the defaults keep
+/// 72% or less of the signal at the run's precursor positions. The other 24 keep
+/// 79% or more. The estimates lie close on both sides: 75.5 and 77.7.
+pub const LOW_SIGNAL_ESTIMATE: f64 = 76.0;
+
+/// A run with more raw points per MS1 frame than this (median over the middle half
+/// of its MS1 frames) is not checked: the estimate is slow there, and no such run was
+/// found to be too harsh for the defaults.
+///
+/// Chosen after seeing the 30 runs of [`LOW_SIGNAL_ESTIMATE`]. The densest one flagged
+/// there has about 137,000, and the 13 runs this skips have 285,603 or more. Untested on
+/// other runs: a dense file that the defaults do suit badly gets no warning.
+pub const DENSE_MS1_POINTS: u64 = 270_000;
+
+/// How the default length and gap fit one run. Informs only: no setting and no
+/// output point depends on it.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(untagged)]
+#[non_exhaustive]
+pub enum SignalCheck {
+    /// The run was estimated.
+    #[non_exhaustive]
+    Estimated {
+        /// Estimated percent of the repeated MS1 signal the default setting keeps.
+        default_estimate: f64,
+        /// True below [`LOW_SIGNAL_ESTIMATE`].
+        low: bool,
+        /// The length and gap auto mode would pick at its default limit. Worked out
+        /// only when `low`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        auto_choice: Option<AutoChoice>,
+    },
+    /// The run has more points than [`DENSE_MS1_POINTS`] and was not estimated.
+    #[non_exhaustive]
+    Skipped {
+        /// Why.
+        skipped: &'static str,
+        /// Median raw points per MS1 frame.
+        median_ms1_points: u64,
+    },
+}
+
+impl SignalCheck {
+    /// Check one run, with the sampling of [`estimate_run`]. `Ok(None)` when it cannot
+    /// be estimated. The default alone is judged first, the other settings only when
+    /// it is too harsh, which saves time on every run it suits.
+    pub fn run(
+        input: &Path,
+        base: &FilterParams,
+        crop: Option<&CropParams>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<Option<Self>> {
+        let meta = crate::tdf::read_frame_meta(&input.join("analysis.tdf"))?;
+        if let Some(median) = median_ms1_points(&meta, crop).filter(|&m| m > DENSE_MS1_POINTS) {
+            return Ok(Some(Self::Skipped {
+                skipped: "dense file",
+                median_ms1_points: median,
+            }));
+        }
+        let judged = estimate(input, base, crop, None, true, cancel)?;
+        let of_default = judged.and_then(|run| {
+            run.settings
+                .into_iter()
+                .find(|e| is_default((e.min_feature_length, e.max_internal_gap)))
+        });
+        let Some(default_estimate) = of_default.map(|e| e.estimate) else {
+            return Ok(None);
+        };
+        let low = default_estimate < LOW_SIGNAL_ESTIMATE;
+        let auto_choice = if low {
+            estimate_run(input, base, crop, cancel)?
+                .and_then(|run| choose(&[run.settings], DEFAULT_LIMIT))
+        } else {
+            None
+        };
+        Ok(Some(Self::Estimated {
+            default_estimate,
+            low,
+            auto_choice,
+        }))
+    }
+
+    /// The setting auto mode would pick, when the defaults are too harsh.
+    pub fn auto_choice(&self) -> Option<AutoChoice> {
+        match self {
+            Self::Estimated { auto_choice, .. } => *auto_choice,
+            Self::Skipped { .. } => None,
+        }
+    }
+
+    /// The warning for the user, if the defaults are too harsh for the run.
+    pub fn warning(&self) -> Option<String> {
+        let Self::Estimated {
+            default_estimate,
+            low: true,
+            auto_choice,
+        } = self
+        else {
+            return None;
+        };
+        let mut text = format!(
+            "the default settings would keep only about {default_estimate:.0}% of this file's \
+             repeated MS1 signal. This often happens with low-input samples. Try --auto"
+        );
+        if let Some(c) = auto_choice {
+            text += &format!(
+                " (it would pick length {}, gap {})",
+                c.min_feature_length, c.max_internal_gap
+            );
+        }
+        Some(text + ".")
+    }
+}
+
+/// Median raw points of the MS1 frames in the middle half of the run, inside the
+/// retention-time bounds of `crop` if it has any. Empty frames do not count.
+fn median_ms1_points(meta: &[dnoise_core::FrameMeta], crop: Option<&CropParams>) -> Option<u64> {
+    let points: Vec<u64> = meta
+        .iter()
+        .filter(|m| m.is_ms1() && m.num_peaks > 0 && crop.is_none_or(|c| c.contains_rt(m.rt)))
+        .map(|m| m.num_peaks)
+        .collect();
+    let n = points.len();
+    let mut middle = points[n / 4..(3 * n / 4).max(n.min(1))].to_vec();
+    middle.sort_unstable();
+    middle.get(middle.len() / 2).copied()
+}
+
+fn is_default((length, gap): (usize, usize)) -> bool {
+    let d = AutoChoice::default();
+    length == d.min_feature_length && gap == d.max_internal_gap
 }
 
 /// Choose one setting for all `inputs`, estimating input `i` with `estimate(i)`.
@@ -240,4 +397,34 @@ pub(crate) fn choose_for(
         skipped,
         fallback,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_median_covers_the_middle_half_inside_the_crop() {
+        // Frame i at i minutes with i thousand points, every third one MS/MS.
+        let meta: Vec<dnoise_core::FrameMeta> = (0..120)
+            .map(|i| dnoise_core::FrameMeta {
+                id: i + 1,
+                num_scans: 100,
+                num_peaks: 1000 * i as u64,
+                ms_ms_type: if i % 3 == 0 { 8 } else { 0 },
+                rt: 60.0 * i as f64,
+            })
+            .collect();
+        let median = |crop: Option<&CropParams>| median_ms1_points(&meta, crop);
+        assert_eq!(median(None), Some(61_000));
+        let crop = CropParams {
+            rt_min: Some(80.0),
+            rt_max: Some(100.0),
+            ..Default::default()
+        };
+        assert_eq!(median(Some(&crop)), Some(89_000));
+        assert_eq!(median_ms1_points(&meta[1..2], None), Some(1000));
+        assert_eq!(median_ms1_points(&meta[..1], None), None);
+        assert_eq!(median_ms1_points(&[], None), None);
+    }
 }

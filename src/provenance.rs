@@ -166,6 +166,12 @@ pub fn report(
             .flatten()
     );
     value["dry_run"] = json!(stats.dry_run);
+    if let Some(check) = &options.signal_check {
+        value["signal_check"] = json!(check);
+        if let (Some(text), Some(list)) = (check.warning(), value["warnings"].as_array_mut()) {
+            list.push(json!(text));
+        }
+    }
     value["elapsed_seconds"] = json!(stats.elapsed_seconds);
     value["stats"]["kept_pct"] = json!(if stats.raw_points > 0 {
         100.0 * stats.kept_points as f64 / stats.raw_points as f64
