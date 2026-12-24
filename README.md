@@ -73,7 +73,8 @@ reusable recipe). These files travel with the `.d` folder. See
 
 Every knob (filter parameters, per-gate control, region-of-interest cropping,
 smoothing and centroiding stages, logging) is documented in the
-**[full reference](docs/reference.md)** and in `dnoise --help`. The method
+**[full reference](docs/reference.md)** and in `dnoise --help`. `dnoise -h` lists
+only the everyday options. The method
 itself is described in [ALGORITHM.md](ALGORITHM.md).
 
 ## Library usage
@@ -166,6 +167,20 @@ table or search result is read, so DDA and DIA runs are treated the same.
 
 Config-file keys: `auto = true`, `auto_limit = 90`.
 
+**Low-signal warning.** With neither a length, a gap nor `--auto` set, dnoise runs the
+same estimate for the default settings first and warns when they would keep less than
+76% of a file's repeated MS1 signal, as happens with low-input samples:
+
+```text
+the default settings would keep only about 50% of this file's repeated MS1 signal. This often happens with low-input samples. Try --auto (it would pick length 2, gap 4).
+```
+
+It only warns. The output is the same with and without it. Dense files (a median above
+270,000 raw points per MS1 frame) are not checked, because the estimate is slow there, so
+they get no warning. Both limits were chosen on the same 30 runs. 6 of them are flagged,
+and none of the 13 dense ones was. Neither limit has been tested on other runs. Turn the
+check off with `--no-signal-check` or `signal_check = false`.
+
 ## Optional filters (experimental)
 
 Two further MS1 filters, both **off by default**. Neither beat the plain
@@ -178,27 +193,13 @@ dnoise input.d output.d --halo-learned --constant-background
 | Flag | What it does | Measured (Sage label-free quantification, DDA runs) |
 |---|---|---|
 | `--halo-learned` | Learns from the run how bright the halo around an ion is, instead of using the fixed `--halo-*` box. | Within 0.13 percentage points of the box. |
-| `--constant-background` | Drops points whose position is also occupied minutes before and after. | No consistent gain on 6 low-input runs. |
+| `--constant-background` | Drops points whose position is also occupied minutes before and after. | With `--auto` on 6 low-input runs: 0 to 11% fewer points, but 0 to 0.7% fewer quantified precursors. Not recommended by default. |
 
 Neither was tested on DIA. They can be combined with each other, the MS1 gates and the
 crop. `--halo-learned` cannot be combined with `--ms1-neighbor-radius`. `--auto` works
 with both, but its estimate covers the streak filter only: it picks the same length and
 gap with and without them. Rules and limits:
-[docs/reference.md](docs/reference.md#optional-filters-experimental).
-
-**Low-signal warning.** With neither a length, a gap nor `--auto` set, dnoise runs the
-same estimate for the default settings first and warns when they would keep less than
-76% of a file's repeated MS1 signal, as happens with low-input samples:
-
-```text
-the default settings would keep only about 50% of this file's repeated MS1 signal. This often happens with low-input samples. Try --auto (it would pick length 2, gap 4).
-```
-
-It only warns. The output is the same with and without it. Dense files (a median above
-270,000 raw points per MS1 frame) are not checked, because the estimate is slow there, so
-they get no warning. Both limits were chosen on the same 30 runs. 6 of them are flagged,
-and none of the 13 dense ones was. Neither limit has been tested on
-other runs. Turn the check off with `--no-signal-check` or `signal_check = false`.
+[docs/reference.md](docs/reference.md#learned-halo-and-constant-background).
 
 ## Compatibility
 

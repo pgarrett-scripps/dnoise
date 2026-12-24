@@ -12,13 +12,27 @@ use std::path::PathBuf;
 use std::time::Instant;
 use tracing::info;
 
+/// Help headings. `-h` lists the everyday options only, `--help` all of them.
+const EVERYDAY: &str = "Everyday options";
+const STREAK: &str = "Streak filter";
+const HALO: &str = "Halo filter";
+const OPTIONAL: &str = "Optional filters (experimental)";
+const GATES: &str = "MS1 gates";
+const MSMS: &str = "MS/MS";
+const CROP: &str = "Crop";
+const SMOOTH: &str = "Smoothing and centroiding";
+const NEIGH: &str = "Neighbor support (experimental)";
+const RUN: &str = "Running and checking";
+
 /// Denoise a Bruker timsTOF .d folder via the iterative vertical-IM feature filter.
 #[derive(Parser)]
 #[command(
     name = "dnoise",
     version,
     about,
-    after_help = "Commands: dnoise validate INPUT.d | dnoise metadata INPUT.d | dnoise batch MANIFEST.json"
+    after_help = "These are the everyday options. All options: dnoise --help\n\n\
+        Commands: dnoise validate INPUT.d | dnoise metadata INPUT.d | dnoise batch MANIFEST.json",
+    after_long_help = "Commands: dnoise validate INPUT.d | dnoise metadata INPUT.d | dnoise batch MANIFEST.json"
 )]
 struct Cli {
     /// Input Bruker .d folder.
@@ -28,357 +42,354 @@ struct Cli {
     output: Option<PathBuf>,
 
     /// TOML config file with filter parameters. Explicit CLI flags override its values.
-    #[arg(long, short = 'c', value_name = "FILE")]
+    #[arg(long, short = 'c', value_name = "FILE", help_heading = EVERYDAY)]
     config: Option<PathBuf>,
-
-    /// Column half-width in TOF indices.
-    #[arg(long)]
-    mz_half_width: Option<u32>,
-    /// Minimum number of occupied scans in a kept feature (bridged gaps not counted).
-    #[arg(long)]
-    min_feature_length: Option<usize>,
-    /// Max empty scans tolerated inside a feature.
-    #[arg(long)]
-    max_internal_gap: Option<usize>,
-    /// Per-scan summed-intensity floor for occupancy.
-    #[arg(long)]
-    min_window_intensity: Option<u64>,
-    /// Total summed-intensity floor for a kept feature.
-    #[arg(long)]
-    min_feature_intensity: Option<u64>,
-    /// Filter passes (each re-applies to the previous survivors).
-    #[arg(long)]
-    iterations: Option<usize>,
-    /// Auto mode (opt-in): choose --min-feature-length and --max-internal-gap
-    /// from the data. Keeps the fewest MS1 points that still keep --auto-limit
+    /// Experimental: choose --min-feature-length and --max-internal-gap from the data.
+    ///
+    /// Keeps the fewest MS1 points that still keep --auto-limit
     /// percent of the estimated real (repeated in time) MS1 signal. Cannot be
     /// combined with an explicit length or gap.
-    #[arg(long)]
+    #[arg(long, help_heading = EVERYDAY)]
     auto: bool,
     /// Auto mode: percent of estimated real MS1 signal to keep [default: 90].
-    #[arg(long, value_name = "PCT")]
+    #[arg(long, value_name = "PCT", help_heading = EVERYDAY)]
     auto_limit: Option<f64>,
+    /// Denoise MS/MS frames too (off by default). Changes spectra and quantification.
+    ///
+    /// DDA precursor pooling, DIA window filtering, or experimental PRM filtering within each isolation event. Changes spectra
+    /// and quantitative results. Unsupported for mixed or unknown acquisitions.
+    #[arg(long, help_heading = EVERYDAY)]
+    denoise_msms: bool,
+    /// Estimate the reduction without writing any output.
+    ///
+    /// Prints the stats (and the
+    /// --report JSON if given) and leaves the output folder untouched.
+    #[arg(long, help_heading = EVERYDAY)]
+    dry_run: bool,
+    /// Write a JSON run report (effective config + reduction stats) to this file.
+    #[arg(long, value_name = "FILE", help_heading = EVERYDAY)]
+    report: Option<PathBuf>,
+    /// Worker threads (default: all cores).
+    #[arg(long, help_heading = EVERYDAY)]
+    threads: Option<usize>,
+    /// Overwrite the output folder if it already exists.
+    #[arg(long, help_heading = EVERYDAY)]
+    force: bool,
+    /// Denoise the input folder in place. Omit the OUTPUT argument.
+    ///
+    /// Writes to a temporary sibling folder and, on success, replace the input with recovery on installation failure.
+    #[arg(long, conflicts_with = "output", help_heading = EVERYDAY)]
+    in_place: bool,
+    /// Increase log verbosity: -v adds debug detail, -vv adds trace.
+    ///
+    /// Logs go to
+    /// stderr; stdout carries only the final result line. Overridden by RUST_LOG.
+    #[arg(short, long, action = clap::ArgAction::Count, help_heading = EVERYDAY)]
+    verbose: u8,
+    /// Quiet: log only warnings and errors. Overridden by RUST_LOG.
+    #[arg(short, long, conflicts_with = "verbose", help_heading = EVERYDAY)]
+    quiet: bool,
+
+    /// Column half-width in TOF indices.
+    #[arg(long, help_heading = STREAK, hide_short_help = true)]
+    mz_half_width: Option<u32>,
+    /// Minimum number of occupied scans in a kept feature (bridged gaps not counted).
+    #[arg(long, help_heading = STREAK, hide_short_help = true)]
+    min_feature_length: Option<usize>,
+    /// Max empty scans tolerated inside a feature.
+    #[arg(long, help_heading = STREAK, hide_short_help = true)]
+    max_internal_gap: Option<usize>,
+    /// Per-scan summed-intensity floor for occupancy.
+    #[arg(long, help_heading = STREAK, hide_short_help = true)]
+    min_window_intensity: Option<u64>,
+    /// Total summed-intensity floor for a kept feature.
+    #[arg(long, help_heading = STREAK, hide_short_help = true)]
+    min_feature_intensity: Option<u64>,
+    /// Filter passes (each re-applies to the previous survivors).
+    #[arg(long, help_heading = STREAK, hide_short_help = true)]
+    iterations: Option<usize>,
     /// Skip the check whether the default length and gap suit this file. It only
     /// warns, and runs only when neither is set and --auto is off.
-    #[arg(long)]
+    #[arg(long, help_heading = STREAK, hide_short_help = true)]
     no_signal_check: bool,
-
-    /// MS1 support: previous/next compatible MS1 observations for the filtering
-    /// decision only; native output intensities are preserved (0 = off).
-    #[arg(long = "ms1-neighbor-radius", visible_alias = "frame-half-width")]
-    frame_half_width: Option<usize>,
-    /// PRM support: previous/next matching target observations (0 = off).
-    /// Requires --denoise-msms on PRM runs; ignored on other acquisition types.
-    #[arg(long)]
-    prm_neighbor_radius: Option<usize>,
-    /// DIA support: previous/next matching isolation-window observations (0 = off).
-    /// Requires --denoise-msms or --all-frames on DIA runs; forces event boundaries.
-    #[arg(long)]
-    dia_neighbor_radius: Option<usize>,
-    /// Maximum distance from the current frame to a supporting neighbor, seconds
-    /// (default 5). Applies to MS1, PRM and DIA; must be finite and positive.
-    #[arg(long)]
-    neighbor_max_rt_gap: Option<f64>,
+    /// Set the vertical filter's m/z window from a mass tolerance in ppm rather than
+    /// raw TOF indices, converted at a reference m/z via the run calibration.
+    /// Overrides --mz-half-width when set.
+    #[arg(long, value_name = "PPM", help_heading = STREAK, hide_short_help = true)]
+    mz_ppm: Option<f64>,
+    /// Reference m/z (Da) for --mz-ppm. Default: midpoint of the acquired m/z range.
+    #[arg(long, value_name = "MZ", help_heading = STREAK, hide_short_help = true)]
+    mz_ppm_ref: Option<f64>,
 
     /// Disable the horizontal-halo filter (on by default), which removes the weak
     /// m/z halo flanking bright ions (left/right) after the vertical filter.
-    #[arg(long)]
+    #[arg(long, help_heading = HALO, hide_short_help = true)]
     no_halo: bool,
     /// Halo: drop a peak below this fraction of its off-column box-max reference.
-    #[arg(long)]
+    #[arg(long, help_heading = HALO, hide_short_help = true)]
     halo_peak_fraction: Option<f64>,
     /// Halo: reference-box half-width along TOF index.
-    #[arg(long)]
+    #[arg(long, help_heading = HALO, hide_short_help = true)]
     halo_mz_idx_half_width: Option<u32>,
     /// Halo: reference-box half-width along ion-mobility scan.
-    #[arg(long)]
+    #[arg(long, help_heading = HALO, hide_short_help = true)]
     halo_scan_half_width: Option<usize>,
 
-    /// Denoise MS/MS (off by default): DDA precursor pooling, DIA window filtering,
-    /// or experimental PRM filtering within each isolation event. Changes spectra
-    /// and quantitative results. Unsupported for mixed or unknown acquisitions.
-    #[arg(long)]
-    denoise_msms: bool,
-    /// MS/MS filter: column half-width in TOF indices.
-    #[arg(long)]
-    msms_mz_half_width: Option<u32>,
-    /// MS/MS filter: minimum number of occupied scans in a kept run.
-    #[arg(long)]
-    msms_min_feature_length: Option<usize>,
-    /// MS/MS filter: max empty scans tolerated inside a feature.
-    #[arg(long)]
-    msms_max_internal_gap: Option<usize>,
-    /// MS/MS filter: per-scan summed-intensity floor.
-    #[arg(long)]
-    msms_min_window_intensity: Option<u64>,
-    /// MS/MS filter: total summed-intensity floor for a kept feature.
-    #[arg(long)]
-    msms_min_feature_intensity: Option<u64>,
-    /// MS/MS filter: passes over the combined spectrum's survivors.
-    #[arg(long)]
-    msms_iterations: Option<usize>,
-
-    /// Box-average point intensities after the halo filter (off by default):
-    /// each surviving point's intensity is replaced by the mean over its
-    /// (scan, TOF-index) box. Stabilises the watershed centroider against noise.
-    #[arg(long)]
-    smooth: bool,
-    /// Smoothing: averaging-box half-width along TOF index.
-    #[arg(long)]
-    smooth_mz_idx_half_width: Option<u32>,
-    /// Smoothing: averaging-box half-width along ion-mobility scan.
-    #[arg(long)]
-    smooth_scan_half_width: Option<usize>,
-    /// Smoothing: passes over the smoother's own output.
-    #[arg(long)]
-    smooth_iterations: Option<usize>,
-
-    /// Centroid each filtered frame's survivors with the watershed centroider
-    /// as a final stage (off by default). Lossy: collapses groups of raw points
-    /// into intensity-weighted centroids, typically shrinking the point count to
-    /// a small fraction. Applied to the same frames the vertical filter touches.
-    #[arg(long)]
-    watershed: bool,
-    /// Watershed: nearest-neighbour reach along the ion-mobility scan axis.
-    #[arg(long)]
-    watershed_box_scan: Option<u32>,
-    /// Watershed: nearest-neighbour reach along the TOF-index axis.
-    #[arg(long)]
-    watershed_box_mz_idx: Option<u32>,
-    /// Watershed: minimum intensity for a point to open a new group.
-    #[arg(long)]
-    watershed_min_seed_intensity: Option<u64>,
-    /// Watershed: drop groups whose summed intensity is below this.
-    #[arg(long)]
-    watershed_min_centroid_total: Option<u64>,
-    /// Watershed: max follower distance from the group seed, in TOF indices.
-    #[arg(long)]
-    watershed_max_tof_offset: Option<u32>,
-
-    /// Final stage: greedy small-box centroiding (off by default). Consolidates
-    /// points within small fixed (scan, TOF-index) boxes into intensity-weighted
-    /// centroids — tiling mobility streaks rather than collapsing them (cf.
-    /// --watershed). Mutually exclusive with --watershed.
-    #[arg(long)]
-    box_centroid: bool,
-    /// Box-centroid: box half-width along TOF index (m/z); keep tight.
-    #[arg(long)]
-    box_centroid_mz_idx_half: Option<u32>,
-    /// Box-centroid: box half-width along ion-mobility scan.
-    #[arg(long)]
-    box_centroid_scan_half: Option<u32>,
-    /// Box-centroid: drop boxes whose summed intensity is below this.
-    #[arg(long)]
-    box_centroid_min_total: Option<u64>,
-
-    /// diaPASEF only: drop MS/MS points whose mobility scan falls outside every
-    /// isolation window for their frame (out-of-window noise). No effect on
-    /// ddaPASEF. Independent of the MS/MS streak filter. On by default whenever
-    /// MS/MS frames are filtered (--denoise-msms / --all-frames); accepting this
-    /// flag explicitly is a harmless no-op.
-    #[arg(long)]
-    dia_window: bool,
-    /// Disable the diaPASEF MS/MS out-of-window gate (otherwise on whenever MS/MS
-    /// frames are filtered).
-    #[arg(long)]
-    no_dia_window: bool,
-    /// diaPASEF gate: scans of leniency added to each side of every isolation
-    /// window before a point is treated as out-of-window.
-    #[arg(long)]
-    dia_window_scan_pad: Option<u32>,
-    /// diaPASEF only: when the MS/MS filter runs (--denoise-msms or --all-frames),
-    /// filter each isolation window's scan slice independently instead of the whole
-    /// frame, so a mobility run cannot be fused across a window boundary. On by
-    /// default whenever MS/MS frames are filtered; accepting this flag explicitly is
-    /// a harmless no-op. No effect on ddaPASEF.
-    #[arg(long)]
-    dia_per_window: bool,
-    /// Disable diaPASEF per-window MS/MS filtering, reverting to whole-frame (the
-    /// MS/MS filter runs across the whole frame instead of window-by-window).
-    #[arg(long)]
-    no_dia_per_window: bool,
-
-    /// ddaPASEF only: drop MS/MS points whose mobility scan falls outside every
-    /// PasefFrameMsMsInfo isolation event for their frame. Standard timsTOF
-    /// ddaPASEF acquisitions record no such points, so this is a guarantee
-    /// rather than a reduction. No effect on diaPASEF. On by default whenever
-    /// MS/MS frames are filtered (--denoise-msms / --all-frames); accepting this
-    /// flag explicitly is a harmless no-op.
-    #[arg(long)]
-    dda_window: bool,
-    /// Disable the ddaPASEF MS/MS out-of-window gate (otherwise on whenever
-    /// MS/MS frames are filtered).
-    #[arg(long)]
-    no_dda_window: bool,
-    /// ddaPASEF gate: scans of leniency added to each side of every isolation
-    /// event before a point is treated as out-of-window.
-    #[arg(long)]
-    dda_window_scan_pad: Option<u32>,
+    /// Experimental, off by default: learn the MS1 halo from this run instead of
+    /// using the fixed --halo-* box. The box runs when the run gives too few
+    /// parent ions.
+    #[arg(long, help_heading = OPTIONAL, hide_short_help = true)]
+    halo_learned: bool,
+    /// Experimental, off by default: drop MS1 points whose position (within 3
+    /// scans and 2 TOF indices) is also occupied in all 4 reference frames 2 and 4
+    /// min before and after. Closer references on runs under 16 min, none under 8.
+    #[arg(long, help_heading = OPTIONAL, hide_short_help = true)]
+    constant_background: bool,
 
     /// diaPASEF only: drop MS1 points whose (m/z, mobility) falls outside every
     /// isolation window (precursors that are never fragmented). Windows are padded
     /// per --dia-ms1-mz-pad / --dia-ms1-im-pad so edge precursors keep their full
     /// isotopic envelope. No effect on ddaPASEF. On by default; passing this flag
     /// explicitly is a harmless no-op.
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     dia_ms1_window: bool,
     /// Disable the diaPASEF MS1 out-of-window gate (otherwise on by default).
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     no_dia_ms1_window: bool,
     /// diaPASEF MS1 gate: m/z leniency added to each side of every window, in Th
     /// (m/z units; default 3).
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     dia_ms1_mz_pad: Option<f64>,
     /// diaPASEF MS1 gate: ion-mobility leniency added to each side, in 1/K0
     /// (default 0.015).
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     dia_ms1_im_pad: Option<f64>,
     /// diaPASEF MS1 gate: keep a whole MS1 feature when any of its points lies
     /// inside a window, instead of cutting it at the window edge. On by default;
     /// passing this flag explicitly is a harmless no-op.
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     dia_ms1_overlap: bool,
     /// diaPASEF MS1 gate: gate point by point instead of by feature (0.3.0).
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     no_dia_ms1_overlap: bool,
     /// Deprecated in 0.5.0 (reach is unlimited): accepted and ignored, with a warning.
-    #[arg(long, hide = true)]
+    #[arg(long, hide = true, help_heading = GATES)]
     dia_ms1_overlap_reach: Option<f64>,
-
     /// Drop MS1 points outside the run's ddaPASEF/PASEF selection polygon (the IMS
     /// PolygonFilter stored in analysis.tdf) — signal in never-selected precursor
     /// space. On by default; auto-detected: a no-op when the run stores no polygon
     /// or defines a diaPASEF window scheme. Passing this flag explicitly is a
     /// harmless no-op.
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     ms1_polygon: bool,
     /// Disable the MS1 selection-polygon gate (otherwise on by default for
     /// ddaPASEF/PASEF).
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     no_ms1_polygon: bool,
     /// MS1 polygon gate: m/z leniency added to each side, in Th (m/z units;
     /// default 3; keeps an edge precursor's isotopic envelope).
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     ms1_polygon_mz_pad: Option<f64>,
     /// MS1 polygon gate: ion-mobility leniency added to each side, in 1/K0
     /// (default 0.015).
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     ms1_polygon_im_pad: Option<f64>,
     /// MS1 polygon gate: keep a whole MS1 feature when any of its points lies
     /// inside the polygon, instead of cutting it at the polygon edge. On by
     /// default; passing this flag explicitly is a harmless no-op.
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     ms1_polygon_overlap: bool,
     /// MS1 polygon gate: gate point by point instead of by feature (0.3.0).
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     no_ms1_polygon_overlap: bool,
     /// Deprecated in 0.5.0 (reach is unlimited): accepted and ignored, with a warning.
-    #[arg(long, hide = true)]
+    #[arg(long, hide = true, help_heading = GATES)]
     ms1_polygon_overlap_reach: Option<f64>,
-
-    /// Experimental, off by default: learn the MS1 halo from this run instead of
-    /// using the fixed --halo-* box. The box runs when the run gives too few
-    /// parent ions.
-    #[arg(long)]
-    halo_learned: bool,
-    /// Experimental, off by default: drop MS1 points whose position (within 3
-    /// scans and 2 TOF indices) is also occupied in all 4 reference frames 2 and 4
-    /// min before and after. Closer references on runs under 16 min, none under 8.
-    #[arg(long)]
-    constant_background: bool,
-
     /// Convert mobility scans to 1/K0 with timsrust's straight line between the
     /// acquisition-range bounds (dnoise before 0.4.0) instead of the run's
     /// TimsCalibration, for the MS1 gates and the mobility crop.
-    #[arg(long)]
+    #[arg(long, help_heading = GATES, hide_short_help = true)]
     linear_mobility: bool,
 
+    /// MS/MS filter: column half-width in TOF indices.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    msms_mz_half_width: Option<u32>,
+    /// MS/MS filter: minimum number of occupied scans in a kept run.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    msms_min_feature_length: Option<usize>,
+    /// MS/MS filter: max empty scans tolerated inside a feature.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    msms_max_internal_gap: Option<usize>,
+    /// MS/MS filter: per-scan summed-intensity floor.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    msms_min_window_intensity: Option<u64>,
+    /// MS/MS filter: total summed-intensity floor for a kept feature.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    msms_min_feature_intensity: Option<u64>,
+    /// MS/MS filter: passes over the combined spectrum's survivors.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    msms_iterations: Option<usize>,
+    /// diaPASEF only: drop MS/MS points whose mobility scan falls outside every
+    /// isolation window for their frame (out-of-window noise). No effect on
+    /// ddaPASEF. Independent of the MS/MS streak filter. On by default whenever
+    /// MS/MS frames are filtered (--denoise-msms / --all-frames); accepting this
+    /// flag explicitly is a harmless no-op.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    dia_window: bool,
+    /// Disable the diaPASEF MS/MS out-of-window gate (otherwise on whenever MS/MS
+    /// frames are filtered).
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    no_dia_window: bool,
+    /// diaPASEF gate: scans of leniency added to each side of every isolation
+    /// window before a point is treated as out-of-window.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    dia_window_scan_pad: Option<u32>,
+    /// diaPASEF only: when the MS/MS filter runs (--denoise-msms or --all-frames),
+    /// filter each isolation window's scan slice independently instead of the whole
+    /// frame, so a mobility run cannot be fused across a window boundary. On by
+    /// default whenever MS/MS frames are filtered; accepting this flag explicitly is
+    /// a harmless no-op. No effect on ddaPASEF.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    dia_per_window: bool,
+    /// Disable diaPASEF per-window MS/MS filtering, reverting to whole-frame (the
+    /// MS/MS filter runs across the whole frame instead of window-by-window).
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    no_dia_per_window: bool,
+    /// ddaPASEF only: drop MS/MS points whose mobility scan falls outside every
+    /// PasefFrameMsMsInfo isolation event for their frame. Standard timsTOF
+    /// ddaPASEF acquisitions record no such points, so this is a guarantee
+    /// rather than a reduction. No effect on diaPASEF. On by default whenever
+    /// MS/MS frames are filtered (--denoise-msms / --all-frames); accepting this
+    /// flag explicitly is a harmless no-op.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    dda_window: bool,
+    /// Disable the ddaPASEF MS/MS out-of-window gate (otherwise on whenever
+    /// MS/MS frames are filtered).
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    no_dda_window: bool,
+    /// ddaPASEF gate: scans of leniency added to each side of every isolation
+    /// event before a point is treated as out-of-window.
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
+    dda_window_scan_pad: Option<u32>,
     /// Filter MS/MS frames too. By default only MS1 frames are filtered (the
     /// vertical-IM filter is MS1-specific and strips most MS/MS fragment signal).
-    #[arg(long)]
+    #[arg(long, help_heading = MSMS, hide_short_help = true)]
     all_frames: bool,
 
     /// Crop: keep only points at or above this m/z (Da). Applies to all frames.
-    #[arg(long, value_name = "MZ")]
+    #[arg(long, value_name = "MZ", help_heading = CROP, hide_short_help = true)]
     mz_min: Option<f64>,
     /// Crop: keep only points at or below this m/z (Da). Applies to all frames.
-    #[arg(long, value_name = "MZ")]
+    #[arg(long, value_name = "MZ", help_heading = CROP, hide_short_help = true)]
     mz_max: Option<f64>,
     /// Crop: keep only points at or above this ion mobility (1/K0).
-    #[arg(long, value_name = "K0")]
+    #[arg(long, value_name = "K0", help_heading = CROP, hide_short_help = true)]
     im_min: Option<f64>,
     /// Crop: keep only points at or below this ion mobility (1/K0).
-    #[arg(long, value_name = "K0")]
+    #[arg(long, value_name = "K0", help_heading = CROP, hide_short_help = true)]
     im_max: Option<f64>,
     /// Crop: keep only frames at or after this retention time (minutes); earlier
     /// frames are emitted empty (never deleted, so the frame axis stays valid).
-    #[arg(long, value_name = "MIN")]
+    #[arg(long, value_name = "MIN", help_heading = CROP, hide_short_help = true)]
     rt_min: Option<f64>,
     /// Crop: keep only frames at or before this retention time (minutes).
-    #[arg(long, value_name = "MIN")]
+    #[arg(long, value_name = "MIN", help_heading = CROP, hide_short_help = true)]
     rt_max: Option<f64>,
     /// Crop: drop points below this intensity.
-    #[arg(long, value_name = "N")]
+    #[arg(long, value_name = "N", help_heading = CROP, hide_short_help = true)]
     min_intensity: Option<u32>,
     /// Crop: drop points above this intensity.
-    #[arg(long, value_name = "N")]
+    #[arg(long, value_name = "N", help_heading = CROP, hide_short_help = true)]
     max_intensity: Option<u32>,
     /// Apply only the crop (--mz-*/--im-*/--rt-*/--*-intensity) and skip all
     /// denoising, so the output is a raw subset of the input. Requires a crop bound.
-    #[arg(long)]
+    #[arg(long, help_heading = CROP, hide_short_help = true)]
     crop_only: bool,
 
-    /// Set the vertical filter's m/z window from a mass tolerance in ppm rather than
-    /// raw TOF indices, converted at a reference m/z via the run calibration.
-    /// Overrides --mz-half-width when set.
-    #[arg(long, value_name = "PPM")]
-    mz_ppm: Option<f64>,
-    /// Reference m/z (Da) for --mz-ppm. Default: midpoint of the acquired m/z range.
-    #[arg(long, value_name = "MZ")]
-    mz_ppm_ref: Option<f64>,
+    /// Box-average point intensities after the halo filter (off by default):
+    /// each surviving point's intensity is replaced by the mean over its
+    /// (scan, TOF-index) box. Stabilises the watershed centroider against noise.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    smooth: bool,
+    /// Smoothing: averaging-box half-width along TOF index.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    smooth_mz_idx_half_width: Option<u32>,
+    /// Smoothing: averaging-box half-width along ion-mobility scan.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    smooth_scan_half_width: Option<usize>,
+    /// Smoothing: passes over the smoother's own output.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    smooth_iterations: Option<usize>,
+    /// Centroid each filtered frame's survivors with the watershed centroider
+    /// as a final stage (off by default). Lossy: collapses groups of raw points
+    /// into intensity-weighted centroids, typically shrinking the point count to
+    /// a small fraction. Applied to the same frames the vertical filter touches.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    watershed: bool,
+    /// Watershed: nearest-neighbour reach along the ion-mobility scan axis.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    watershed_box_scan: Option<u32>,
+    /// Watershed: nearest-neighbour reach along the TOF-index axis.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    watershed_box_mz_idx: Option<u32>,
+    /// Watershed: minimum intensity for a point to open a new group.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    watershed_min_seed_intensity: Option<u64>,
+    /// Watershed: drop groups whose summed intensity is below this.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    watershed_min_centroid_total: Option<u64>,
+    /// Watershed: max follower distance from the group seed, in TOF indices.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    watershed_max_tof_offset: Option<u32>,
+    /// Final stage: greedy small-box centroiding (off by default). Consolidates
+    /// points within small fixed (scan, TOF-index) boxes into intensity-weighted
+    /// centroids — tiling mobility streaks rather than collapsing them (cf.
+    /// --watershed). Mutually exclusive with --watershed.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    box_centroid: bool,
+    /// Box-centroid: box half-width along TOF index (m/z); keep tight.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    box_centroid_mz_idx_half: Option<u32>,
+    /// Box-centroid: box half-width along ion-mobility scan.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    box_centroid_scan_half: Option<u32>,
+    /// Box-centroid: drop boxes whose summed intensity is below this.
+    #[arg(long, help_heading = SMOOTH, hide_short_help = true)]
+    box_centroid_min_total: Option<u64>,
 
-    /// Estimate the reduction without writing any output: prints the stats (and the
-    /// --report JSON if given) and leaves the output folder untouched.
-    #[arg(long)]
-    dry_run: bool,
+    /// MS1 support: previous/next compatible MS1 observations for the filtering
+    /// decision only; native output intensities are preserved (0 = off).
+    #[arg(long = "ms1-neighbor-radius", visible_alias = "frame-half-width", help_heading = NEIGH, hide_short_help = true)]
+    frame_half_width: Option<usize>,
+    /// PRM support: previous/next matching target observations (0 = off).
+    /// Requires --denoise-msms on PRM runs; ignored on other acquisition types.
+    #[arg(long, help_heading = NEIGH, hide_short_help = true)]
+    prm_neighbor_radius: Option<usize>,
+    /// DIA support: previous/next matching isolation-window observations (0 = off).
+    /// Requires --denoise-msms or --all-frames on DIA runs; forces event boundaries.
+    #[arg(long, help_heading = NEIGH, hide_short_help = true)]
+    dia_neighbor_radius: Option<usize>,
+    /// Maximum distance from the current frame to a supporting neighbor, seconds
+    /// (default 5). Applies to MS1, PRM and DIA; must be finite and positive.
+    #[arg(long, help_heading = NEIGH, hide_short_help = true)]
+    neighbor_max_rt_gap: Option<f64>,
+
     /// With --dry-run, process only this fraction (0 < f <= 1) of frames, chosen
     /// deterministically, for a fast estimate. Ignored without --dry-run.
-    #[arg(long, value_name = "FRACTION")]
+    #[arg(long, value_name = "FRACTION", help_heading = RUN, hide_short_help = true)]
     sample: Option<f64>,
     /// Seed for --sample frame selection (deterministic; default 0).
-    #[arg(long, value_name = "N", default_value_t = 0)]
+    #[arg(long, value_name = "N", default_value_t = 0, help_heading = RUN, hide_short_help = true)]
     sample_seed: u64,
-    /// Write a JSON run report (effective config + reduction stats) to this file.
-    #[arg(long, value_name = "FILE")]
-    report: Option<PathBuf>,
-
-    /// Worker threads (default: all cores).
-    #[arg(long)]
-    threads: Option<usize>,
     /// Maximum frames per processing batch (default 2048); smaller uses less memory.
-    #[arg(long)]
+    #[arg(long, help_heading = RUN, hide_short_help = true)]
     frame_batch_size: Option<usize>,
     /// Skip full input/output decoding checks; structural and file-safety checks remain.
-    #[arg(long, alias = "no-validation", conflicts_with = "validate")]
+    #[arg(long, alias = "no-validation", conflicts_with = "validate", help_heading = RUN, hide_short_help = true)]
     skip_validation: bool,
     /// Enable full validation (default), overriding skip_validation in the config.
-    #[arg(long, conflicts_with = "skip_validation")]
+    #[arg(long, conflicts_with = "skip_validation", help_heading = RUN, hide_short_help = true)]
     validate: bool,
-    /// Overwrite the output folder if it already exists.
-    #[arg(long)]
-    force: bool,
-    /// Denoise the input folder in place: write to a temporary sibling folder and,
-    /// on success, replace the input with recovery on installation failure. Omit the OUTPUT argument.
-    #[arg(long, conflicts_with = "output")]
-    in_place: bool,
-
-    /// Increase log verbosity: -v adds debug detail, -vv adds trace. Logs go to
-    /// stderr; stdout carries only the final result line. Overridden by RUST_LOG.
-    #[arg(short, long, action = clap::ArgAction::Count)]
-    verbose: u8,
-    /// Quiet: log only warnings and errors. Overridden by RUST_LOG.
-    #[arg(short, long, conflicts_with = "verbose")]
-    quiet: bool,
 }
 
 /// Map the `-v` (repeatable) / `-q` flags to the `dnoise` log level used when
@@ -840,7 +851,42 @@ fn denoise() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::verbosity_level;
+    use super::{Cli, EVERYDAY, verbosity_level};
+    use clap::CommandFactory;
+
+    /// `-h` lists the everyday options and nothing else, and every option sits
+    /// under a heading in `--help`.
+    #[test]
+    fn short_help_lists_the_everyday_options_only() {
+        let command = Cli::command();
+        let mut everyday = Vec::new();
+        for arg in command.get_arguments().filter(|a| !a.is_positional()) {
+            let heading = arg.get_help_heading().unwrap_or("no heading");
+            let short = !arg.is_hide_set() && !arg.is_hide_short_help_set();
+            assert_ne!(heading, "no heading", "{}", arg.get_id());
+            assert_eq!(short, heading == EVERYDAY, "{}", arg.get_id());
+            if short {
+                everyday.push(arg.get_long().unwrap());
+            }
+        }
+        everyday.sort_unstable();
+        assert_eq!(
+            everyday,
+            [
+                "auto",
+                "auto-limit",
+                "config",
+                "denoise-msms",
+                "dry-run",
+                "force",
+                "in-place",
+                "quiet",
+                "report",
+                "threads",
+                "verbose"
+            ]
+        );
+    }
 
     #[test]
     fn verbosity_maps_v_flags_to_levels() {

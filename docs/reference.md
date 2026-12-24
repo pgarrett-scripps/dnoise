@@ -32,6 +32,26 @@ so binary offsets stay consistent.
 
 ## All options
 
+Grouped as in `dnoise --help`. `dnoise -h` lists the everyday options only.
+
+### Everyday options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--auto` | off | Experimental: choose `--min-feature-length` and `--max-internal-gap` from the data (see README, Auto settings). Not combinable with either, also not from a config file. The estimate ignores the gates, the halo filter and every crop except retention time. |
+| `--auto-limit` | 90 | With `--auto` or `auto = true`: percent of the estimated repeated MS1 signal a setting must keep. |
+| `--denoise-msms` | off | Denoise ddaPASEF **MS/MS** frames precursor-by-precursor (see below). Changes MS/MS spectra and IDs. |
+| `--dry-run` | off | Estimate the reduction without writing any output (see below). |
+| `--report` | - | Write a JSON run report (effective config + reduction stats) to this file. |
+| `--threads` | all cores | Worker threads. |
+| `--config` / `-c` | - | Load parameters from a TOML file (see below). |
+| `--force` | off | Replace an existing output folder. Only an empty folder or a `.d` folder (one holding `analysis.tdf`) can be replaced, and never a folder that is the input reached by another path (a bind mount, a hard link or a substituted drive). |
+| `--in-place` | off | Denoise the input folder in place (omit `OUTPUT`, see below). |
+| `--verbose` / `-v` | off | More log detail (`-vv` for trace, see [Logging](#logging)). |
+| `--quiet` / `-q` | off | Log only warnings and errors. |
+
+### Streak filter
+
 | Option | Default | Meaning |
 |---|---|---|
 | `--mz-half-width` | 3 | Column half-width in TOF indices (`[c-w, c+w]`). |
@@ -40,51 +60,88 @@ so binary offsets stay consistent.
 | `--min-window-intensity` | 0 | Per-scan summed-intensity floor for occupancy. |
 | `--min-feature-intensity` | 0 | Total summed-intensity floor for a kept feature. |
 | `--iterations` | 2 | Filter passes (each re-applies to prior survivors). |
-| `--auto` | off | Experimental: choose `--min-feature-length` and `--max-internal-gap` from the data (see README, Auto settings). Not combinable with either, also not from a config file. The estimate ignores the gates, the halo filter and every crop except retention time. |
-| `--auto-limit` | 90 | With `--auto` or `auto = true`: percent of the estimated repeated MS1 signal a setting must keep. |
 | `--no-signal-check` | (on) | Skip the estimate that warns when the default length and gap would keep less than 76% of the repeated MS1 signal. It runs only when neither is set (flag or config file) and `--auto` is off, never with `--crop-only`, and does not change the output. A run it cannot estimate gives no warning. Neither does a dense one: above a median of 270,000 raw points per MS1 frame (middle half of the run, after a retention-time crop) the check is skipped. That limit was chosen on 30 runs, where no dense run was flagged, and is untested elsewhere. Each batch job is checked on its own. The result is recorded as `signal_check` in the provenance and `--report`. |
+| `--mz-ppm` | - | Set the vertical filter's m/z window from a mass tolerance in ppm (converted at a reference m/z) instead of raw TOF indices. Overrides `--mz-half-width` (see below). |
+| `--mz-ppm-ref` | acq midpoint | Reference m/z (Da) for `--mz-ppm`. |
+
+### Halo filter
+
+| Option | Default | Meaning |
+|---|---|---|
 | `--no-halo` | (on) | Disable the horizontal-halo filter, which runs after the vertical filter and the MS1 gate (see below). |
 | `--halo-peak-fraction` | 0.10 | Drop a peak below this fraction of its off-column box-max. |
 | `--halo-mz-idx-half-width` | 80 | Reference-box half-width along TOF index. |
 | `--halo-scan-half-width` | 2 | Reference-box half-width along ion-mobility scan. |
-| `--halo-learned` | off | Experimental: learn the MS1 halo from the run instead of using the box above (see [Optional filters](#optional-filters-experimental)). |
+
+### Optional filters (experimental)
+
+Off by default and not recommended by default. How they work and what was measured:
+[Learned halo and constant background](#learned-halo-and-constant-background).
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--halo-learned` | off | Experimental: learn the MS1 halo from the run instead of using the box above. |
 | `--constant-background` | off | Experimental: drop MS1 points whose position is also occupied minutes before and after. |
-| `--denoise-msms` | off | Denoise ddaPASEF **MS/MS** frames precursor-by-precursor (see below). Changes MS/MS spectra and IDs. |
+
+### MS1 gates
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--dia-ms1-window` | on | **diaPASEF only.** Drop MS1 points whose `(m/z, mobility)` falls outside every isolation window (precursors that are never fragmented, see below). `--no-dia-ms1-window` disables. |
+| `--dia-ms1-overlap` | on | MS1 gate: keep a whole streak-filter feature when any of its points lies in a window. `--no-dia-ms1-overlap` gates point by point (0.3.0). |
+| `--dia-ms1-mz-pad` | 3 | MS1 gate: m/z leniency (Th) added to each side of every window (0.4.0: 0; 0.3.0: 5). |
+| `--dia-ms1-im-pad` | 0.015 | MS1 gate: ion-mobility leniency (1/K0) added to each side of every window (0.4.0: 0; 0.3.0: 0.05). |
+| `--ms1-polygon` | on | **ddaPASEF.** Drop MS1 points outside the run's PASEF selection polygon (never-selected precursor space). Auto-detected, so it is a no-op if the run stores no polygon or defines a diaPASEF window scheme. `--no-ms1-polygon` disables. Feature-level gating: `--ms1-polygon-overlap` (on; `--no-ms1-polygon-overlap` for point by point). Pads: `--ms1-polygon-mz-pad` (Th, default 3), `--ms1-polygon-im-pad` (1/K0, default 0.015). |
+| `--linear-mobility` | off | Convert mobility scans to 1/K0 with a straight line between the acquisition-range bounds (dnoise before 0.4.0) instead of the run's calibration, for the MS1 gates and the mobility crop. |
+
+### MS/MS
+
+| Option | Default | Meaning |
+|---|---|---|
 | `--msms-min-feature-length` | 3 | MS/MS filter: min vertical-run span (+ `--msms-mz-half-width`, `--msms-max-internal-gap`, `--msms-min-window-intensity`, `--msms-min-feature-intensity`, `--msms-iterations`). |
 | `--dia-window` | conditional | **diaPASEF only.** Drop MS/MS points whose mobility scan falls outside every isolation window for their frame. On whenever MS/MS frames are filtered (`--denoise-msms` / `--all-frames`). `--no-dia-window` forces it off (see below). |
 | `--dia-window-scan-pad` | 0 | Scans of leniency added to each side of every isolation window before a point counts as out-of-window. |
 | `--dia-per-window` | conditional | **diaPASEF only.** When the MS/MS filter runs, filter each isolation window's scan slice independently (no cross-window linking, see below). On whenever MS/MS frames are filtered. `--no-dia-per-window` reverts to whole-frame filtering. |
 | `--dda-window` | conditional | **ddaPASEF only.** Drop MS/MS points whose mobility scan falls outside every `PasefFrameMsMsInfo` isolation event for their frame. Standard acquisitions record no such points, so this enforces an invariant rather than reducing data. On whenever MS/MS frames are filtered. `--no-dda-window` forces it off. |
 | `--dda-window-scan-pad` | 0 | Scans of leniency added to each side of every isolation event. |
-| `--dia-ms1-window` | on | **diaPASEF only.** Drop MS1 points whose `(m/z, mobility)` falls outside every isolation window (precursors that are never fragmented, see below). `--no-dia-ms1-window` disables. |
-| `--dia-ms1-overlap` | on | MS1 gate: keep a whole streak-filter feature when any of its points lies in a window. `--no-dia-ms1-overlap` gates point by point (0.3.0). |
-| `--dia-ms1-mz-pad` | 3 | MS1 gate: m/z leniency (Th) added to each side of every window (0.4.0: 0; 0.3.0: 5). |
-| `--dia-ms1-im-pad` | 0.015 | MS1 gate: ion-mobility leniency (1/K0) added to each side of every window (0.4.0: 0; 0.3.0: 0.05). |
-| `--ms1-polygon` | on | **ddaPASEF.** Drop MS1 points outside the run's PASEF selection polygon (never-selected precursor space). Auto-detected, so it is a no-op if the run stores no polygon or defines a diaPASEF window scheme. `--no-ms1-polygon` disables. Feature-level gating: `--ms1-polygon-overlap` (on; `--no-ms1-polygon-overlap` for point by point). Pads: `--ms1-polygon-mz-pad` (Th, default 3), `--ms1-polygon-im-pad` (1/K0, default 0.015). |
-| `--smooth` | off | Final stage: box-average each survivor's intensity over its `(scan, TOF-index)` box (stabilises the watershed centroider). Sub: `--smooth-mz-idx-half-width`, `--smooth-scan-half-width`, `--smooth-iterations`. |
-| `--watershed` | off | Final stage: watershed centroiding, collapsing point groups into intensity-weighted centroids (lossy). Sub: `--watershed-box-scan`, `--watershed-box-mz-idx`, `--watershed-min-seed-intensity`, `--watershed-min-centroid-total`, `--watershed-max-tof-offset`. |
-| `--box-centroid` | off | Final stage: greedy small-box centroiding, tiling streaks into small centroids rather than collapsing them. Mutually exclusive with `--watershed`. Sub: `--box-centroid-mz-idx-half`, `--box-centroid-scan-half`, `--box-centroid-min-total`. |
-| `--ms1-neighbor-radius` | 0 | **Experimental.** Previous/next compatible MS1 observations for the keep decision. Alias: `--frame-half-width`. |
-| `--prm-neighbor-radius` | 0 | **Experimental.** Previous/next compatible observations of each PRM target; requires MS/MS denoising. |
-| `--dia-neighbor-radius` | 0 | **Experimental.** Previous/next compatible observations of each DIA isolation window; requires MS/MS filtering. |
-| `--neighbor-max-rt-gap` | 5 | Maximum absolute RT distance between a supporting observation and the current frame, in **seconds**. |
 | `--all-frames` | off | Also filter MS/MS frames (default: MS1 only). |
-| `--mz-ppm` | - | Set the vertical filter's m/z window from a mass tolerance in ppm (converted at a reference m/z) instead of raw TOF indices. Overrides `--mz-half-width` (see below). |
-| `--mz-ppm-ref` | acq midpoint | Reference m/z (Da) for `--mz-ppm`. |
+
+### Crop
+
+| Option | Default | Meaning |
+|---|---|---|
 | `--mz-min` / `--mz-max` | - | **Crop.** Keep only points in this m/z band (Da). |
 | `--im-min` / `--im-max` | - | **Crop.** Keep only points in this ion-mobility band (1/K0). |
 | `--rt-min` / `--rt-max` | - | **Crop.** Keep only frames in this retention-time window (**minutes**). Out-of-window frames are emitted empty (see below). |
 | `--min-intensity` / `--max-intensity` | - | **Crop.** Keep only points in this intensity range. |
 | `--crop-only` | off | Apply only the crop and skip all denoising, so the output is a raw subset of the input (see below). |
-| `--dry-run` | off | Estimate the reduction without writing any output (see below). |
+
+### Smoothing and centroiding
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--smooth` | off | Final stage: box-average each survivor's intensity over its `(scan, TOF-index)` box (stabilises the watershed centroider). Sub: `--smooth-mz-idx-half-width`, `--smooth-scan-half-width`, `--smooth-iterations`. |
+| `--watershed` | off | Final stage: watershed centroiding, collapsing point groups into intensity-weighted centroids (lossy). Sub: `--watershed-box-scan`, `--watershed-box-mz-idx`, `--watershed-min-seed-intensity`, `--watershed-min-centroid-total`, `--watershed-max-tof-offset`. |
+| `--box-centroid` | off | Final stage: greedy small-box centroiding, tiling streaks into small centroids rather than collapsing them. Mutually exclusive with `--watershed`. Sub: `--box-centroid-mz-idx-half`, `--box-centroid-scan-half`, `--box-centroid-min-total`. |
+
+### Neighbor support (experimental)
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--ms1-neighbor-radius` | 0 | **Experimental.** Previous/next compatible MS1 observations for the keep decision. Alias: `--frame-half-width`. |
+| `--prm-neighbor-radius` | 0 | **Experimental.** Previous/next compatible observations of each PRM target; requires MS/MS denoising. |
+| `--dia-neighbor-radius` | 0 | **Experimental.** Previous/next compatible observations of each DIA isolation window; requires MS/MS filtering. |
+| `--neighbor-max-rt-gap` | 5 | Maximum absolute RT distance between a supporting observation and the current frame, in **seconds**. |
+
+### Running and checking
+
+| Option | Default | Meaning |
+|---|---|---|
 | `--sample` | - | With `--dry-run`, process only this fraction (`0 < f ≤ 1`) of frames, chosen deterministically, for a fast estimate. |
 | `--sample-seed` | 0 | Seed for `--sample` frame selection. |
-| `--report` | - | Write a JSON run report (effective config + reduction stats) to this file. |
-| `--threads` | all cores | Worker threads. |
 | `--frame-batch-size` | 2048 | Frames encoded per batch; smaller values may lower memory at a runtime cost. |
-| `--config` / `-c` | - | Load parameters from a TOML file (see below). |
-| `--force` | off | Replace an existing output folder. Only an empty folder or a `.d` folder (one holding `analysis.tdf`) can be replaced, and never a folder that is the input reached by another path (a bind mount, a hard link or a substituted drive). |
-| `--in-place` | off | Denoise the input folder in place (omit `OUTPUT`, see below). |
+| `--skip-validation` | off | Skip the full decoding checks of input and output (see [Optional full validation](#optional-full-validation)). |
+| `--validate` | on | Run them, overriding `skip_validation` in the config file. |
 
 ## Acquisition-aware gates (on by default)
 
@@ -212,17 +269,18 @@ left/right neighbors do. It works in integer `(scan, TOF index)` space (no
 calibration) and keeps/drops native points (no smoothing). Disable with
 `--no-halo`.
 
-## Optional filters (experimental)
+## Learned halo and constant background
 
 Two MS1 filters, off by default. Their config keys are `halo_learned` and
 `constant_background`, each `true` or `false`. The rules are fixed. The filters that
 ran are listed under `active_gates` in `dnoise.provenance.json`, and a filter that is
 off leaves no trace there.
 
-They did not beat the plain streak filter. In Sage label-free quantification of DDA
-runs the learned halo stayed within 0.13 percentage points of the box, and the
-constant-background filter gave no consistent gain on 6 low-input runs. Neither was
-tested on DIA.
+They did not beat the plain streak filter, and neither is recommended by default. In
+Sage label-free quantification of DDA runs the learned halo stayed within 0.13
+percentage points of the box. The constant-background filter, added to `--auto` on 6
+low-input runs, removed 0 to 11% of the points and lowered the number of quantified
+precursors by 0 to 0.7%. Neither was tested on DIA.
 
 **Learned halo** (`--halo-learned`) takes the place of the box on MS1 frames. From 40
 pairs of MS1 frames 30 s apart it compares the surroundings of an ion (intensity of

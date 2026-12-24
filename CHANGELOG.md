@@ -17,8 +17,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Two optional MS1 filters (experimental, off by default): `--halo-learned` and
   `--constant-background` (config keys `halo_learned` and `constant_background`, and
   switches in the GUI). Neither beat the plain streak filter in Sage label-free
-  quantification on DDA runs, and neither was tested on DIA. The README gives the
-  results. The constant-background filter does not run on less than 8 min of MS1.
+  quantification on DDA runs, and neither was tested on DIA. Neither is recommended.
+  The README gives the results. The constant-background filter does not run on less than 8 min of MS1.
   Output and records of a run without them are unchanged.
 - `dnoise-core`: new modules `halo_learned` and `background`, and on `Denoiser` the
   methods `set_halo_profile`, `set_background`, `background_positions`,
@@ -40,6 +40,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - New dependency of the `cli` feature: `ctrlc`.
 
 ### Changed
+- `dnoise -h` lists the everyday options only. `dnoise --help` lists all of them,
+  grouped under headings. No option was renamed, removed or changed.
 - **Breaking for library users who build `RunOptions` field by field**: it gains the
   field `signal_check`.
 - **Breaking for library users who build `config::Config` field by field**: it
