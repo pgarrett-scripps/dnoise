@@ -58,10 +58,10 @@ pub struct Tuning {
 impl Default for Tuning {
     fn default() -> Self {
         Self {
-            reach: 20,
+            reach: 60,
             centre: CENTRE_TOL,
             past: true,
-            iso_points: false,
+            iso_points: true,
             ratio: 1.0,
             share: RATIO_SHARE,
             min_yield: MIN_YIELD,
@@ -84,7 +84,7 @@ const X_BINS: usize = 44; // quarter octaves from 2^-12 to 2^-1
 const Z_MIN: f64 = 6.0;
 const STAND_OUT: f64 = 2.0; // times the median excess of nearby distances
 const MIN_YIELD: f64 = 0.03; // excess points per parent
-const RATIO_SHARE: f64 = 0.95; // of the excess lies below the ratio
+const RATIO_SHARE: f64 = 0.99; // of the excess lies below the ratio
 
 /// Relative-intensity bin, `None` at half the parent or more.
 fn x_bin(x: f64) -> Option<usize> {
