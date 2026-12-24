@@ -371,6 +371,28 @@ fn main() {
             at(2),
             at(3)
         );
+        // What is left at each distance, and whether the filter knew a ghost there
+        // (in none, one or both of the two learning bands of the m/z group).
+        for &d in &top {
+            for g in 0..2 {
+                let left = |l: usize| (v(l, g, d) / n[g].max(1.0)).max(0.0);
+                let known = (2 * g..2 * g + 2)
+                    .filter(|&b| {
+                        profile.ghosts.iter().any(|x| {
+                            x.band == b
+                                && (i64::from(x.from) - 1..=i64::from(x.to) + 1).contains(&d)
+                        })
+                    })
+                    .count();
+                println!(
+                    "LEFT\t{label}\t{name}\t{d}\t{}\t{:.3}\t{:.3}\t{:.3}\t{known}",
+                    ["<650", ">=650"][g],
+                    left(1),
+                    left(2),
+                    left(3)
+                );
+            }
+        }
         let pct = |c: usize, h: usize| 100.0 * t[4 + 3 * c + h] / t[3 + 3 * c].max(1.0);
         println!(
             "  [{name} L{len} G{gap}] removed of survivors: box {:.2}%, ghost {:.2}%",
