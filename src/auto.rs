@@ -188,7 +188,7 @@ pub const LOW_SIGNAL_ESTIMATE: f64 = 76.0;
 /// found to be too harsh for the defaults.
 ///
 /// Chosen after seeing the 30 runs of [`LOW_SIGNAL_ESTIMATE`]. The densest one flagged
-/// there has 136,568, and the 13 runs this skips have 285,418 or more. Untested on
+/// there has about 137,000, and the 13 runs this skips have 285,603 or more. Untested on
 /// other runs: a dense file that the defaults do suit badly gets no warning.
 pub const DENSE_MS1_POINTS: u64 = 270_000;
 
