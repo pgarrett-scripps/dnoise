@@ -484,6 +484,8 @@ fn weighted_centre(points: impl Iterator<Item = (i64, f64)>) -> f64 {
 mod tests {
     use super::*;
 
+    type Point = (u32, u32, u32);
+
     fn conv() -> Tof2MzConverter {
         Tof2MzConverter::from_boundaries(100.0, 1700.0, 400_000)
     }
@@ -499,7 +501,7 @@ mod tests {
     }
 
     /// Scans `s0..s0 + shape.len()` at `tof`, `scale` times the shape.
-    fn streak(p: &mut Vec<(u32, u32, u32)>, s0: u32, tof: u32, scale: f64) {
+    fn streak(p: &mut Vec<Point>, s0: u32, tof: u32, scale: f64) {
         for (k, h) in [1.0, 3.0, 8.0, 10.0, 8.0, 3.0, 1.0].iter().enumerate() {
             p.push((s0 + k as u32, tof, (h * scale) as u32));
         }
@@ -541,7 +543,7 @@ mod tests {
     fn removes_a_ghost_and_keeps_what_does_not_follow_the_parent() {
         let p = learned();
         let t = 160_000;
-        let kept = |extra: &dyn Fn(&mut Vec<(u32, u32, u32)>)| {
+        let kept = |extra: &dyn Fn(&mut Vec<Point>)| {
             let mut pts = Vec::new();
             streak(&mut pts, 50, t, 5000.0);
             extra(&mut pts);
@@ -558,7 +560,7 @@ mod tests {
             "another distance"
         );
         assert_eq!(kept(&|p| streak(p, 54, t + 83, 5.0)), 7, "another mobility");
-        let long = |p: &mut Vec<(u32, u32, u32)>| p.extend((45..62).map(|s| (s, t + 83, 20)));
+        let long = |p: &mut Vec<Point>| p.extend((45..62).map(|s| (s, t + 83, 20)));
         assert_eq!(kept(&long), 17, "runs on past the parent");
     }
 
